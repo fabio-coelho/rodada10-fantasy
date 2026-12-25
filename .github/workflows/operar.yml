@@ -1,25 +1,32 @@
-# Tarefa agendada da rodada: dá um passo do ciclo (fechar mercado, parciais,
+# Tarefa agendada da rodada: dá passos do ciclo (fechar mercado, parciais,
 # fechar rodada) e guarda o estado do jogo na pasta estado/ do próprio repositório.
+#
+# Cada execução dá um passo a cada 5 minutos, durante 5 horas, e ao terminar
+# chama a execução seguinte. Assim a tarefa não depende do relógio do GitHub,
+# que atrasa e pula execuções; o agendamento fica só para religar a corrente
+# se ela se romper. Para ligar à mão: Actions > Operar rodada > Run workflow.
+# Para parar: cancele a execução em andamento (a corrente não continua).
 name: Operar rodada
 
 on:
   schedule:
-    # A cada 10 minutos. O GitHub pode atrasar ou pular execuções em horários de pico.
-    - cron: '*/10 * * * *'
+    - cron: '*/30 * * * *'
   workflow_dispatch:
 
-# Um passo de cada vez: uma execução nunca roda junto com a anterior.
+# Uma execução de cada vez. As que chegam enquanto outra roda ficam na fila
+# (só a mais recente) e assumem quando ela termina.
 concurrency:
   group: operar-rodada
   cancel-in-progress: false
 
 permissions:
   contents: write
+  actions: write
 
 jobs:
-  passo:
+  passos:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 345
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -27,16 +34,25 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci --omit=dev
-      - name: Um passo da rodada
-        run: node motor/scripts/operar.ts --estado estado/liga-8.json
+      - name: Passos da rodada
         env:
           SPORTMONKS_TOKEN: ${{ secrets.SPORTMONKS_TOKEN }}
-      - name: Guardar o estado
         run: |
           git config user.name "motor-rodada10"
           git config user.email "motor-rodada10@users.noreply.github.com"
-          git add estado
-          if ! git diff --cached --quiet; then
-            git commit -m "estado: $( (tail -n 1 estado/registro.log 2>/dev/null | cut -c 27-) || true)"
-            git push
-          fi
+          for i in $(seq 1 60); do
+            # Pega código novo, se houver, antes de cada passo.
+            git pull -q --rebase || true
+            node motor/scripts/operar.ts --estado estado/liga-8.json || echo "passo $i falhou; segue no próximo"
+            git add estado
+            if ! git diff --cached --quiet; then
+              git commit -q -m "estado: $( (tail -n 1 estado/registro.log 2>/dev/null | cut -c 27-) || true)"
+              git push -q || echo "envio falhou; tenta de novo no próximo passo"
+            fi
+            sleep 300
+          done
+      - name: Chamar a execução seguinte
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run operar.yml --ref main --repo "$GITHUB_REPOSITORY"
