@@ -12,9 +12,15 @@
     "precos": "node motor/scripts/precos-iniciais.ts",
     "simular": "node motor/scripts/simular.ts",
     "servidor": "node motor/scripts/servidor.ts",
-    "operar": "node motor/scripts/operar.ts"
+    "operar": "node motor/scripts/operar.ts",
+    "tipos": "tsc",
+    "servico": "node motor/scripts/servico.ts"
   },
   "dependencies": {
     "mongodb": "^8.0.0"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.12",
+    "typescript": "^7.1.2"
   }
 }

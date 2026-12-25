@@ -8,22 +8,26 @@
  *   npm run operar -- --intervalo 5       um passo a cada 5 minutos, sem parar
  *
  * --estado        arquivo com o estado do jogo. Padrão: estado/liga-8.json
+ * --mongo         nome do banco no MongoDB (MONGO_URL), em vez do arquivo. Exige --competicao.
+ * --competicao    competição a operar, por exemplo liga-8:28083. No arquivo ela é lida do estado.
  * --liga          liga, usada só no --preparar. Padrão: 8
  * --espera-horas  horas entre o fim da última partida e o fechamento. Padrão: 12
  *
- * Além do estado, grava RESUMO.md e registro.log na mesma pasta.
+ * Com arquivo, grava também RESUMO.md e registro.log na mesma pasta.
  */
 import { existsSync } from 'node:fs';
 import { appendFile, readdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { ArmazenamentoEmArquivo } from '../src/armazenamento/arquivo.ts';
+import type { Armazenamento } from '../src/armazenamento/armazenamento.ts';
+import { ArmazenamentoMongo } from '../src/armazenamento/mongo.ts';
 import { calcularPrecosDeEntrada, lerRodadasIngeridas } from '../src/ingestao/precos.ts';
-import { buscarPartidasDaRodada } from '../src/ingestao/rodada.ts';
+import { fonteSportmonks } from '../src/ingestao/fonte-sportmonks.ts';
 import { ClienteSportmonks } from '../src/provedores/sportmonks-cliente.ts';
 import { estrategiasDeTeste, montarTime } from '../src/servicos/escalador-automatico.ts';
 import { Jogo } from '../src/servicos/jogo.ts';
-import { passo, type FonteDePartidas, type ResultadoDoPasso } from '../src/servicos/operador.ts';
+import { passo, type ResultadoDoPasso } from '../src/servicos/operador.ts';
 
 const RAIZ = path.resolve(import.meta.dirname, '..', '..');
 const arquivoEnv = path.join(RAIZ, '.env');
@@ -31,6 +35,8 @@ if (existsSync(arquivoEnv)) process.loadEnvFile(arquivoEnv);
 const { values: opcoes } = parseArgs({
   options: {
     estado: { type: 'string', default: 'estado/liga-8.json' },
+    mongo: { type: 'string' },
+    competicao: { type: 'string' },
     liga: { type: 'string', default: '8' },
     preparar: { type: 'boolean', default: false },
     'espera-horas': { type: 'string', default: '12' },
@@ -40,12 +46,20 @@ const { values: opcoes } = parseArgs({
 
 const arquivoDoEstado = path.resolve(RAIZ, opcoes.estado);
 const pasta = path.dirname(arquivoDoEstado);
-const armazenamento = await ArmazenamentoEmArquivo.abrir(arquivoDoEstado);
+const arquivo = opcoes.mongo ? null : await ArmazenamentoEmArquivo.abrir(arquivoDoEstado);
+const mongo = opcoes.mongo ? await ArmazenamentoMongo.conectar(process.env.MONGO_URL ?? 'mongodb://localhost:27017', opcoes.mongo) : null;
+const armazenamento: Armazenamento = (arquivo ?? mongo)!;
+const onde = opcoes.mongo ? `banco ${opcoes.mongo}` : opcoes.estado;
+/** Encerra o processo com uma mensagem, soltando a conexão com o banco. */
+const sair = async (mensagem: string, codigo: number): Promise<never> => {
+  (codigo === 0 ? console.log : console.error)(mensagem);
+  await mongo?.fechar();
+  process.exit(codigo);
+};
 const hora = (data: Date | string) =>
   new Date(data).toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo', dateStyle: 'short', timeStyle: 'short' });
 
 if (opcoes.preparar) {
-  if (armazenamento.exportar().mercados.length > 0) throw new Error(`${opcoes.estado} já tem uma temporada aberta.`);
   const pastaDaLiga = path.join(RAIZ, 'dados', 'ingestao', `liga-${opcoes.liga}`);
   const temporada = (await readdir(pastaDaLiga)).filter((n) => n.startsWith('temporada-')).sort().at(-1)!;
   const pastaDaTemporada = path.join(pastaDaLiga, temporada);
@@ -55,6 +69,7 @@ if (opcoes.preparar) {
   if (numeros.length !== ultima) throw new Error(`Faltam rodadas ingeridas: há ${numeros.length} de ${ultima}.`);
 
   const jogo = new Jogo(armazenamento, `liga-${opcoes.liga}:${temporada.replace('temporada-', '')}`);
+  if (await armazenamento.mercado(jogo.competicao)) await sair(`${onde} já tem a temporada ${jogo.competicao} aberta.`, 1);
   const cadastro = JSON.parse(await readFile(path.join(pastaDaTemporada, 'cadastro.json'), 'utf8'));
   await jogo.abrirTemporada(calcularPrecosDeEntrada(cadastro, rodadas), ultima + 1);
   const mercado = await jogo.atletas();
@@ -62,24 +77,17 @@ if (opcoes.preparar) {
     const time = await jogo.criarTime('teste', nome);
     await jogo.salvarEscalacao(time.id, montarTime(mercado, esquema, time.patrimonio, nota));
   }
-  await armazenamento.gravar();
-  console.log(`${jogo.competicao}: mercado aberto para a rodada ${ultima + 1}, ${mercado.length} atletas, 3 times de teste.`);
-  process.exit(0);
+  await arquivo?.gravar();
+  await sair(`${jogo.competicao} em ${onde}: mercado aberto para a rodada ${ultima + 1}, ${mercado.length} atletas, 3 times de teste.`, 0);
 }
 
-const [mercadoSalvo] = armazenamento.exportar().mercados;
-if (!mercadoSalvo) throw new Error(`${opcoes.estado} não tem temporada aberta. Rode com --preparar.`);
-const jogo = new Jogo(armazenamento, mercadoSalvo.competicao);
+const competicao = opcoes.competicao ?? arquivo?.exportar().mercados[0]?.competicao;
+if (!competicao) await sair(arquivo ? `${onde} não tem temporada aberta. Rode com --preparar.` : 'Com --mongo, informe --competicao.', 1);
+const jogo = new Jogo(armazenamento, competicao!);
 const temporadaId = jogo.competicao.split(':')[1];
 const cliente = new ClienteSportmonks(process.env.SPORTMONKS_TOKEN ?? '');
 
-const fonte: FonteDePartidas = {
-  async partidasDaRodada(numero) {
-    const rodadas = await cliente.lista(`rounds/seasons/${temporadaId}`);
-    const rodada = rodadas.find((r) => String(r.name) === String(numero));
-    return rodada ? buscarPartidasDaRodada(cliente, rodada.id) : [];
-  },
-};
+const fonte = fonteSportmonks(cliente, temporadaId);
 
 async function resumo(resultado: ResultadoDoPasso): Promise<string> {
   const atletas = new Map((await jogo.atletas()).map((a) => [a.id, a]));
@@ -133,8 +141,8 @@ async function umPasso(): Promise<void> {
   }[resultado.acao];
   console.log(`${hora(new Date())}  ${texto}`);
   // Antes do primeiro jogo só muda a tabela de partidas, e o arquivo só é regravado se ela mudou.
-  await armazenamento.gravar();
-  if (resultado.acao === 'aguardando' || resultado.acao === 'sem_partidas') return;
+  await arquivo?.gravar();
+  if (!arquivo || resultado.acao === 'aguardando' || resultado.acao === 'sem_partidas') return;
 
   await writeFile(path.join(pasta, 'RESUMO.md'), await resumo(resultado));
   await appendFile(path.join(pasta, 'registro.log'), `${new Date().toISOString()}  ${texto}\n`);
@@ -146,5 +154,5 @@ if (opcoes.intervalo) {
     await new Promise((pronto) => setTimeout(pronto, Number(opcoes.intervalo) * 60_000));
   }
 } else {
-  await umPasso();
+  await umPasso().finally(() => mongo?.fechar());
 }
