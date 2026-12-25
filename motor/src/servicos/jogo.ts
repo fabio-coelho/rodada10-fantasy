@@ -850,7 +850,7 @@ export class Jogo {
 
   /** Cria um torneio sem inscritos. A rodada de início precisa estar com a inscrição ainda aberta. */
   async criarTorneio(
-    dados: Pick<TorneioSalvo, 'nome' | 'criadoPor' | 'formato' | 'rodadaInicial' | 'rodadas' | 'returno' | 'repescagem' | 'rodadasDeGrupos' | 'restricoes'>,
+    dados: Pick<TorneioSalvo, 'nome' | 'descricao' | 'capa' | 'criadoPor' | 'formato' | 'rodadaInicial' | 'rodadas' | 'returno' | 'repescagem' | 'rodadasDeGrupos' | 'restricoes'>,
   ): Promise<TorneioDaVitrine> {
     const mercado = await this.mercado();
     const torneio: TorneioSalvo = {
@@ -858,6 +858,8 @@ export class Jogo {
       competicao: this.competicao,
       nome: dados.nome,
       criadoPor: dados.criadoPor,
+      ...(dados.descricao ? { descricao: dados.descricao } : {}),
+      ...(dados.capa ? { capa: dados.capa } : {}),
       criadoEm: new Date().toISOString(),
       formato: dados.formato,
       rodadaInicial: dados.rodadaInicial,

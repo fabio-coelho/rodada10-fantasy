@@ -52,7 +52,12 @@ test('vitrine: criar, inscrever até o início e torneio de valorização', asyn
   assert.equal((await chamar('GET', `/times/${c.id}`)).json.limites, null);
 
   // Torneio de valorização de duas rodadas, sem regras: A, B e C (que nunca escala).
-  const livre = (await chamar('POST', '/torneios', { nome: 'Valorização', criado_por: 'u2', formato: 'valorizacao', rodada_inicial: 1, rodadas: 2 })).json;
+  const capa = 'data:image/png;base64,iVBORw0KGgo=';
+  const livre = (await chamar('POST', '/torneios', { nome: 'Valorização', descricao: '  Duas rodadas.\nVence quem mais valoriza. ', capa, criado_por: 'u2', formato: 'valorizacao', rodada_inicial: 1, rodadas: 2 })).json;
+  assert.deepEqual([livre.descricao, livre.capa, comTeto.json.descricao, comTeto.json.capa], ['Duas rodadas.\nVence quem mais valoriza.', capa, null, null]);
+  for (const ruim of [{ capa: 'https://exemplo.com/capa.png' }, { capa: 'data:text/html;base64,PGI+' }, { descricao: 'x'.repeat(2001) }]) {
+    assert.equal((await chamar('POST', '/torneios', { nome: 'Ruim', criado_por: 'u2', formato: 'valorizacao', rodada_inicial: 1, ...ruim })).status, 400);
+  }
   for (const time of [a, b, c, a]) assert.equal((await chamar('POST', `/torneios/${livre.torneio_id}/inscricoes`, { time_id: time.id })).status, 200);
   const vitrine = (await chamar('GET', '/torneios')).json.torneios;
   assert.deepEqual(vitrine.map((t: any) => [t.nome, t.times.length, t.situacao, t.rodada_final]), [['Teto 50', 0, 'inscricoes', null], ['Valorização', 3, 'inscricoes', 2]]);

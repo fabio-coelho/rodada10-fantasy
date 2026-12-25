@@ -114,6 +114,10 @@ export interface TorneioSalvo {
   competicao: string;
   nome: string;
   criadoPor: string;
+  /** Texto livre de apresentação, mostrado na vitrine e na página do torneio. */
+  descricao?: string;
+  /** Imagem de capa, como endereço "data:image/...". Sem ela, a tela desenha uma capa pelo formato. */
+  capa?: string;
   /** ISO 8601 (UTC). */
   criadoEm: string;
   formato: FormatoDeTorneio;

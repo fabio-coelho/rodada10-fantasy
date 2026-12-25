@@ -47,7 +47,7 @@ import {
  *
  * Torneios guardados no motor (a vitrine da tela de teste; o site pode usar os seus e só pedir /torneios/situacao):
  *   GET    /torneios                          todos, com situação: inscricoes | em_andamento | encerrado | nao_formado
- *   POST   /torneios                          { nome, criado_por, formato, rodada_inicial, rodadas?, returno?, repescagem?,
+ *   POST   /torneios                          { nome, descricao?, capa? (data:image/..., até 80 mil caracteres), criado_por, formato, rodada_inicial, rodadas?, returno?, repescagem?,
  *                                               rodadas_de_grupos?, restricoes? }   formato: mata_mata | pontos_corridos | copa | valorizacao
  *   GET    /torneios/:id                      definição, inscritos e, fechada a inscrição, o andamento
  *   DELETE /torneios/:id
@@ -76,6 +76,8 @@ const HTTP_DO_ERRO: Record<CodigoDeErro, number> = {
   inscricoes_encerradas: 409,
 };
 
+const MAXIMO_DA_DESCRICAO = 2000;
+const MAXIMO_DA_CAPA = 80_000;
 const FORMATOS_DE_TORNEIO: readonly FormatoDeTorneio[] = ['mata_mata', 'pontos_corridos', 'copa', 'valorizacao'];
 
 const dueloDaApi = (d: Duelo) => ({
@@ -140,6 +142,8 @@ const torneioDaApi = (v: TorneioDaVitrine) => ({
   torneio_id: v.torneio.id,
   nome: v.torneio.nome,
   criado_por: v.torneio.criadoPor,
+  descricao: v.torneio.descricao ?? null,
+  capa: v.torneio.capa ?? null,
   formato: v.torneio.formato,
   rodada_inicial: v.torneio.rodadaInicial,
   // null enquanto o número de inscritos não fecha o formato; "problema" diz por quê.
@@ -407,8 +411,17 @@ async function rotear(jogo: Jogo, metodo: string, url: URL, req: IncomingMessage
         if (!Number.isInteger(numero) || numero < 1) throw new ErroHttp(400, `campo_invalido: ${campo}`);
         return numero;
       };
+      const descricao = corpo.descricao === undefined || corpo.descricao === null ? '' : corpo.descricao;
+      if (typeof descricao !== 'string' || descricao.length > MAXIMO_DA_DESCRICAO) throw new ErroHttp(400, 'campo_invalido: descricao');
+      const capa = corpo.capa === undefined || corpo.capa === null ? '' : corpo.capa;
+      // A capa vem pronta da tela, já reduzida: só imagem embutida e pequena.
+      if (typeof capa !== 'string' || capa.length > MAXIMO_DA_CAPA || (capa !== '' && !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(capa))) {
+        throw new ErroHttp(400, 'campo_invalido: capa');
+      }
       const criado = await jogo.criarTorneio({
         nome: texto(corpo.nome, 'nome').slice(0, 60),
+        descricao: descricao.trim(),
+        capa,
         criadoPor: texto(corpo.criado_por, 'criado_por'),
         formato,
         rodadaInicial,
