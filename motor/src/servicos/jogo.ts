@@ -56,6 +56,19 @@ export interface AtletaComPontuacao extends PontuacaoDoAtleta {
   id: string;
 }
 
+export interface LinhaDoPeriodo {
+  timeId: string;
+  nome: string;
+  etiqueta: EtiquetaDeTime | null;
+  dono: string;
+  /** Soma dos pontos do time nas rodadas do período. */
+  pontos: number;
+  /** Soma da variação de patrimônio do time nas rodadas fechadas do período. */
+  valorizacao: number;
+  /** Em quantas rodadas do período o time esteve escalado. */
+  rodadas: number;
+}
+
 export interface LinhaDoRanking {
   timeId: string;
   nome: string;
@@ -384,6 +397,44 @@ export class Jogo {
     return { rodada, definitiva, times };
   }
 
+  /**
+   * Classificação de um grupo de times num período de rodadas (de..ate, inclusive),
+   * como num torneio de várias rodadas. Soma os pontos e a valorização do time
+   * em cada rodada do período; a rodada em andamento entra com a pontuação
+   * parcial e sem valorização, que só existe depois do fechamento.
+   */
+  async rankingDoPeriodo(
+    de: number,
+    ate: number,
+    filtro: { timeIds?: readonly string[]; dono?: string } = {},
+    criterio: 'pontos' | 'valorizacao' = 'pontos',
+  ): Promise<{ de: number; ate: number; definitiva: boolean; times: LinhaDoPeriodo[] }> {
+    const mercado = await this.mercado();
+    const pedidos = filtro.timeIds && new Set(filtro.timeIds);
+    const linhas = new Map<string, LinhaDoPeriodo>(
+      (await this.#arm.times(this.competicao))
+        .filter((time) => (!pedidos || pedidos.has(time.id)) && (filtro.dono === undefined || time.dono === filtro.dono))
+        .map((time) => [time.id, { timeId: time.id, nome: time.nome, etiqueta: time.etiqueta ?? null, dono: time.dono, pontos: 0, valorizacao: 0, rodadas: 0 }]),
+    );
+    for (let rodada = de; rodada <= Math.min(ate, mercado.rodada); rodada++) {
+      const congeladas = await this.#arm.escalacoesDaRodada(this.competicao, rodada);
+      if (congeladas.length === 0) continue;
+      const emAndamento = congeladas.some((c) => !c.pontuacao);
+      const desempenho = emAndamento ? desempenhos((await this.#arm.pontuacoes(this.competicao, rodada))?.atletas ?? {}) : null;
+      for (const congelada of congeladas) {
+        const linha = linhas.get(congelada.timeId);
+        if (!linha) continue;
+        linha.pontos = arredondar(linha.pontos + (congelada.pontuacao ?? pontuarTime(congelada.escalacao, desempenho ?? new Map())).total);
+        linha.valorizacao = arredondar(linha.valorizacao + (congelada.valorizacao ?? 0));
+        linha.rodadas += 1;
+      }
+    }
+    const times = [...linhas.values()];
+    const [primeiro, segundo] = criterio === 'valorizacao' ? (['valorizacao', 'pontos'] as const) : (['pontos', 'valorizacao'] as const);
+    times.sort((a, b) => b[primeiro] - a[primeiro] || b[segundo] - a[segundo] || a.nome.localeCompare(b.nome));
+    return { de, ate, definitiva: mercado.rodada > ate, times };
+  }
+
   /** Pontuações dos atletas numa rodada, ou null se ainda não há nenhuma. */
   pontuacoes(rodada: number): Promise<PontuacoesDaRodada | null> {
     return this.#arm.pontuacoes(this.competicao, rodada);
@@ -475,6 +526,11 @@ export class Jogo {
       time.rodadaAplicada = rodada;
     }
     await this.#arm.salvarTimes(times);
+    // O ganho de cada time na rodada fica guardado, para a classificação por valorização num período.
+    for (const congelada of congeladas) {
+      congelada.valorizacao = arredondar(congelada.escalacao.titulares.reduce((soma, t) => soma + (variacao.get(t.id) ?? 0), 0));
+    }
+    await this.#arm.salvarEscalacoesDaRodada(congeladas);
 
     // 4. A rodada vira definitiva e o mercado reabre.
     await this.#arm.salvarPontuacoes({ ...pontuacoes, definitiva: true });

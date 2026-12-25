@@ -119,6 +119,18 @@ test('API: uma rodada inteira pelo HTTP', async () => {
   assert.deepEqual((await chamar('GET', '/ranking?dono=usuario-1')).json.times.map((t: any) => [t.posicao, t.time_id, t.pontos_total]), [[1, id, 25]]);
   assert.deepEqual((await chamar('GET', '/ranking?dono=ninguem')).json.times, []);
 
+  // Ranking de um período de rodadas (torneio de várias rodadas): soma pontos e valorização.
+  const ganho = Math.round(((await chamar('GET', `/times/${id}`)).json.patrimonio - 100) * 100) / 100;
+  const periodo = await chamar('GET', `/ranking?de=1&ate=3&times=${id},${outro.json.time_id}`);
+  assert.deepEqual([periodo.json.rodada_inicial, periodo.json.rodada_final, periodo.json.criterio, periodo.json.definitiva], [1, 3, 'pontos', false]);
+  assert.deepEqual(periodo.json.times.map((t: any) => [t.posicao, t.time_id, t.pontos, t.valorizacao, t.rodadas]), [
+    [1, id, 25, ganho, 1],
+    [2, outro.json.time_id, 0, 0, 0],
+  ]);
+  assert.equal((await chamar('GET', '/ranking?de=1&ate=1&criterio=valorizacao')).json.definitiva, true);
+  assert.equal((await chamar('GET', '/ranking?de=2&ate=1')).status, 400);
+  assert.equal((await chamar('GET', '/ranking?de=1&ate=2&criterio=outro')).status, 400);
+
   await jogo.registrarClubes([{ id: 'c1', nome: 'Clube Um', abreviacao: 'CL1', escudo: 'https://exemplo/c1.png' }]);
   assert.deepEqual((await chamar('GET', '/clubes')).json.clubes.c1, { id: 'c1', nome: 'Clube Um', abreviacao: 'CL1', escudo: 'https://exemplo/c1.png' });
   await jogo.registrarPartidas(2, [

@@ -19,6 +19,8 @@ import { ErroDeJogo, type CodigoDeErro, type Jogo } from '../servicos/jogo.ts';
  *   GET  /ranking?times=a,b,c          classificação de um grupo de times (os inscritos de um torneio)
  *   GET  /ranking?dono=X               classificação dos times de um dono
  *                                      (rodada em andamento ou última fechada, ou &rodada=N)
+ *   GET  /ranking?...&de=N&ate=M       classificação num período de rodadas, com pontos e valorização
+ *                                      somados; &criterio=pontos (padrão) ou valorizacao
  *   GET  /esquemas
  *   GET  /times?dono=X
  *   POST /times                        { dono, nome, etiqueta? }   etiqueta: valorizacao | tiro_curto | regular
@@ -186,6 +188,41 @@ async function rotear(jogo: Jogo, metodo: string, url: URL, req: IncomingMessage
     case 'GET /ranking': {
       const times = url.searchParams.get('times');
       const dono = url.searchParams.get('dono');
+      const grupo = {
+        ...(times !== null ? { timeIds: times.split(',').filter(Boolean).slice(0, 5000) } : {}),
+        ...(dono !== null ? { dono } : {}),
+      };
+      // Com ?de e ?ate, a classificação é a de um período de rodadas (torneio de várias rodadas).
+      if (url.searchParams.has('de') || url.searchParams.has('ate')) {
+        const [de, ate] = ['de', 'ate'].map((campo) => {
+          const numero = Number(url.searchParams.get(campo));
+          if (!Number.isInteger(numero) || numero < 1) throw new ErroHttp(400, `campo_invalido: ${campo}`);
+          return numero;
+        });
+        if (ate < de || ate - de > 60) throw new ErroHttp(400, 'campo_invalido: ate');
+        const criterio = url.searchParams.get('criterio') ?? 'pontos';
+        if (criterio !== 'pontos' && criterio !== 'valorizacao') throw new ErroHttp(400, 'campo_invalido: criterio');
+        const periodo = await jogo.rankingDoPeriodo(de, ate, grupo, criterio);
+        return [
+          200,
+          {
+            rodada_inicial: periodo.de,
+            rodada_final: periodo.ate,
+            criterio,
+            definitiva: periodo.definitiva,
+            times: periodo.times.map((t, i) => ({
+              posicao: i + 1,
+              time_id: t.timeId,
+              nome: t.nome,
+              etiqueta: t.etiqueta,
+              dono: t.dono,
+              pontos: t.pontos,
+              valorizacao: t.valorizacao,
+              rodadas: t.rodadas,
+            })),
+          },
+        ];
+      }
       const ranking = await jogo.ranking(rodadaDaConsulta(url) ?? undefined, {
         ...(times !== null ? { timeIds: times.split(',').filter(Boolean).slice(0, 5000) } : {}),
         ...(dono !== null ? { dono } : {}),

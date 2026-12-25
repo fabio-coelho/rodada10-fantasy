@@ -111,6 +111,8 @@ export interface EscalacaoDaRodada {
   escalacao: Escalacao;
   /** Preenchida no fechamento da rodada. */
   pontuacao: PontuacaoDoTime | null;
+  /** Quanto o patrimônio do time variou nesta rodada. Preenchida no fechamento. */
+  valorizacao?: number;
 }
 
 export interface PontuacaoDoAtleta {
