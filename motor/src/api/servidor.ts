@@ -5,7 +5,8 @@ import { ETIQUETAS_DE_TIME, type AtletaDoMercado, type EtiquetaDeTime, type Time
 import { ESQUEMAS } from '../regras/escalacao.ts';
 import type { Posicao } from '../regras/tipos.ts';
 import { minimoParaValorizar } from '../regras/valorizacao.ts';
-import { ErroDeJogo, type CodigoDeErro, type Jogo } from '../servicos/jogo.ts';
+import type { Duelo, Linha } from '../regras/torneios.ts';
+import { ErroDeJogo, type CodigoDeErro, type FormatoDeTorneio, type Jogo } from '../servicos/jogo.ts';
 
 /**
  * API HTTP do motor, para ser chamada pelo servidor do Rodada10 (não pelo
@@ -49,7 +50,31 @@ const HTTP_DO_ERRO: Record<CodigoDeErro, number> = {
   atleta_inexistente: 422,
   atleta_inativo: 422,
   escalacao_invalida: 422,
+  torneio_invalido: 422,
 };
+
+const FORMATOS_DE_TORNEIO: readonly FormatoDeTorneio[] = ['mata_mata', 'pontos_corridos', 'copa'];
+const MAXIMO_DE_TIMES_NO_TORNEIO = 1024;
+
+const dueloDaApi = (d: Duelo) => ({
+  // null numa das posições é folga; ausente é "a definir pelo duelo anterior".
+  a: d.a,
+  b: d.b,
+  pontos_a: d.pontosA ?? null,
+  pontos_b: d.pontosB ?? null,
+  vencedor: d.vencedor ?? null,
+  criterio: d.criterio ?? null,
+});
+const linhaDaApi = (l: Linha, i: number) => ({
+  posicao: i + 1,
+  time_id: l.timeId,
+  pontos: l.pontos,
+  jogos: l.jogos,
+  vitorias: l.vitorias,
+  empates: l.empates,
+  derrotas: l.derrotas,
+  soma: l.soma,
+});
 
 class ErroHttp extends Error {
   readonly status: number;
@@ -249,6 +274,47 @@ async function rotear(jogo: Jogo, metodo: string, url: URL, req: IncomingMessage
             pontos_total: t.pontosTotais,
             patrimonio: t.patrimonio,
           })),
+        },
+      ];
+    }
+    case 'POST /torneios/situacao': {
+      // Consulta, e não gravação: vai por POST só porque a lista de times pode ser longa.
+      const corpo = await corpoJson(req);
+      const formato = corpo.formato as FormatoDeTorneio;
+      if (!FORMATOS_DE_TORNEIO.includes(formato)) throw new ErroHttp(400, 'campo_invalido: formato');
+      if (!Array.isArray(corpo.times) || corpo.times.length > MAXIMO_DE_TIMES_NO_TORNEIO) throw new ErroHttp(400, 'campo_invalido: times');
+      const rodadaInicial = Number(corpo.rodada_inicial);
+      if (!Number.isInteger(rodadaInicial) || rodadaInicial < 1) throw new ErroHttp(400, 'campo_invalido: rodada_inicial');
+      const t = await jogo.torneio({
+        formato,
+        timeIds: corpo.times.map((id) => texto(id, 'times')),
+        semente: texto(corpo.semente, 'semente'),
+        rodadaInicial,
+        returno: corpo.returno === true,
+      });
+      return [
+        200,
+        {
+          formato: t.formato,
+          rodada_inicial: t.rodadaInicial,
+          rodada_final: t.rodadaFinal,
+          rodada_atual: t.rodadaAtual,
+          campeao: t.campeao ?? null,
+          times: t.times,
+          parciais: t.parciais,
+          ...(t.grupos
+            ? {
+                grupos: t.grupos.map((g) => ({
+                  times: g.timeIds,
+                  completa: g.classificacao.completa,
+                  classificacao: g.classificacao.linhas.map(linhaDaApi),
+                  jogos: g.jogos.map((j) => ({ rodada: j.rodada, a: j.a, b: j.b, pontos_a: j.pontosA ?? null, pontos_b: j.pontosB ?? null })),
+                })),
+              }
+            : {}),
+          ...(t.mataMata
+            ? { mata_mata: { vice: t.mataMata.vice ?? null, fases: t.mataMata.fases.map((f) => ({ rodada: f.rodada, duelos: f.duelos.map(dueloDaApi) })) } }
+            : {}),
         },
       ];
     }

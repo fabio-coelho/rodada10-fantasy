@@ -1,0 +1,112 @@
+import assert from 'node:assert/strict';
+import type { AddressInfo } from 'node:net';
+import { after, before, test } from 'node:test';
+import { criarServidor } from '../src/api/servidor.ts';
+import { ArmazenamentoEmMemoria } from '../src/armazenamento/memoria.ts';
+import type { Posicao } from '../src/regras/tipos.ts';
+import { Jogo } from '../src/servicos/jogo.ts';
+
+// 4-4-2 a 5 moedas cada; o atleta N faz N pontos por rodada.
+const POSICOES: Posicao[] = ['gol', 'lat', 'lat', 'zag', 'zag', 'mei', 'mei', 'mei', 'mei', 'ata', 'ata', 'tec'];
+const ATLETAS = POSICOES.map((posicao, i) => ({ id: `a${i + 1}`, nome: `Atleta ${i + 1}`, clubeId: 'c1', posicao, preco: 5 }));
+const IDS = ATLETAS.map((a) => a.id);
+const PONTOS = IDS.map((id, i) => ({ id, pontos: i + 1, entrouEmCampo: true, scouts: {} }));
+const SOMA = 78; // 1 + 2 + ... + 12
+
+const jogo = new Jogo(new ArmazenamentoEmMemoria(), 'teste-torneios');
+const servidor = criarServidor(jogo);
+let base = '';
+const situacao = async (corpo: unknown) => {
+  const resposta = await fetch(`${base}/torneios/situacao`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(corpo) });
+  return { status: resposta.status, json: (await resposta.json()) as any };
+};
+before(async () => {
+  await new Promise<void>((pronto) => servidor.listen(0, '127.0.0.1', pronto));
+  base = `http://127.0.0.1:${(servidor.address() as AddressInfo).port}`;
+});
+after(() => servidor.close());
+
+test('torneios pela API: mata-mata e pontos corridos com a pontuação real dos times', async () => {
+  await jogo.abrirTemporada(ATLETAS, 1);
+  // Três times escalados, cada um com um capitão diferente, e um que nunca escala.
+  const forte = await jogo.criarTime('u1', 'Forte');
+  const medio = await jogo.criarTime('u2', 'Médio');
+  const fraco = await jogo.criarTime('u3', 'Fraco');
+  const ausente = await jogo.criarTime('u4', 'Ausente');
+  for (const [time, capitaoId] of [[forte, 'a11'], [medio, 'a10'], [fraco, 'a6']] as const) {
+    await jogo.salvarEscalacao(time.id, { esquema: '4-4-2', titulares: IDS, capitaoId, reservas: [] });
+  }
+  const times = [forte.id, medio.id, fraco.id, ausente.id];
+  const total = { [forte.id]: SOMA + 5.5, [medio.id]: SOMA + 5, [fraco.id]: SOMA + 3, [ausente.id]: 0 };
+  const mataMata = { formato: 'mata_mata', times, semente: 'torneio-1', rodada_inicial: 1 };
+
+  // Antes da rodada: chave sorteada, nada decidido.
+  const antes = (await situacao(mataMata)).json;
+  assert.deepEqual([antes.rodada_inicial, antes.rodada_final, antes.rodada_atual, antes.campeao, antes.parciais], [1, 2, 1, null, null]);
+  assert.equal(antes.times[forte.id].nome, 'Forte');
+  assert.equal(antes.mata_mata.fases[0].duelos.length, 2);
+  assert.ok(antes.mata_mata.fases[0].duelos.every((x: any) => x.vencedor === null && x.pontos_a === null));
+  assert.deepEqual((await situacao(mataMata)).json, antes); // o mesmo pedido, a mesma chave
+
+  // Rodada 1 em andamento: parciais, ainda sem vencedor.
+  await jogo.fecharMercado();
+  await jogo.registrarPontuacoes(PONTOS, false);
+  const durante = (await situacao(mataMata)).json;
+  assert.deepEqual(durante.parciais, total);
+  assert.ok(durante.mata_mata.fases[0].duelos.every((x: any) => x.vencedor === null));
+
+  // Rodada 1 fechada: semifinais decididas, final com os dois nomes.
+  await jogo.registrarPontuacoes(PONTOS, true);
+  await jogo.fecharRodada();
+  const semis = (await situacao(mataMata)).json;
+  for (const duelo of semis.mata_mata.fases[0].duelos) {
+    assert.deepEqual([duelo.pontos_a, duelo.pontos_b], [total[duelo.a], total[duelo.b]]);
+    assert.equal(duelo.vencedor, total[duelo.a] > total[duelo.b] ? duelo.a : duelo.b);
+    assert.equal(duelo.criterio, 'pontos');
+  }
+  const final = semis.mata_mata.fases[1].duelos[0];
+  assert.ok(final.a && final.b && final.vencedor === null);
+  assert.equal(semis.campeao, null);
+
+  // Rodada 2 fechada: campeão e vice.
+  await jogo.fecharMercado();
+  await jogo.registrarPontuacoes(PONTOS, true);
+  await jogo.fecharRodada();
+  const fim = (await situacao(mataMata)).json;
+  assert.equal(fim.campeao, forte.id);
+  assert.ok([medio.id, fraco.id].includes(fim.mata_mata.vice));
+
+  // Pontos corridos com os mesmos times: duas das três rodadas jogadas.
+  const corridos = (await situacao({ formato: 'pontos_corridos', times, semente: 'torneio-2', rodada_inicial: 1 })).json;
+  assert.deepEqual([corridos.rodada_final, corridos.campeao, corridos.grupos[0].completa], [3, null, false]);
+  const linhas = corridos.grupos[0].classificacao;
+  assert.deepEqual(linhas.map((l: any) => l.jogos), [2, 2, 2, 2]);
+  assert.deepEqual([linhas[0].time_id, linhas[0].pontos], [forte.id, 6]);
+  assert.deepEqual([linhas[3].time_id, linhas[3].pontos], [ausente.id, 0]);
+  assert.equal(corridos.grupos[0].jogos.length, 6);
+  assert.equal(corridos.grupos[0].jogos.filter((j: any) => j.pontos_a !== null).length, 4);
+
+  // Empate em tudo (o mesmo time dos dois lados não existe; aqui dois times iguais em pontos, capitão e custo).
+  const gemeo = await jogo.criarTime('u5', 'Gêmeo');
+  await jogo.salvarEscalacao(gemeo.id, { esquema: '4-4-2', titulares: IDS, capitaoId: 'a11', reservas: [] });
+  await jogo.salvarEscalacao(forte.id, { esquema: '4-4-2', titulares: IDS, capitaoId: 'a11', reservas: [] });
+  await jogo.fecharMercado();
+  await jogo.registrarPontuacoes(PONTOS, true);
+  await jogo.fecharRodada();
+  const empate = (await situacao({ formato: 'mata_mata', times: [forte.id, gemeo.id], semente: 'torneio-3', rodada_inicial: 3 })).json;
+  assert.equal(empate.mata_mata.fases[0].duelos[0].criterio, 'sorteio');
+  assert.ok(empate.campeao);
+});
+
+test('torneios pela API: pedidos inválidos', async () => {
+  const um = await jogo.criarTime('u9', 'Só');
+  assert.equal((await situacao({ formato: 'liga', times: [um.id], semente: 's', rodada_inicial: 1 })).status, 400);
+  assert.equal((await situacao({ formato: 'mata_mata', times: [um.id], semente: 's', rodada_inicial: 0 })).status, 400);
+  assert.equal((await situacao({ formato: 'mata_mata', times: [um.id], rodada_inicial: 1 })).status, 400);
+  const sozinho = await situacao({ formato: 'mata_mata', times: [um.id], semente: 's', rodada_inicial: 1 });
+  assert.deepEqual([sozinho.status, sozinho.json.erro], [422, 'torneio_invalido']);
+  const copa = await situacao({ formato: 'copa', times: [um.id, um.id], semente: 's', rodada_inicial: 1 });
+  assert.equal(copa.status, 422);
+  const fantasma = await situacao({ formato: 'mata_mata', times: [um.id, 'nao-existe'], semente: 's', rodada_inicial: 1 });
+  assert.deepEqual([fantasma.status, fantasma.json.erro], [404, 'time_inexistente']);
+});

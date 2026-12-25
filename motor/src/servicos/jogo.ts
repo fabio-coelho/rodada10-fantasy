@@ -14,8 +14,24 @@ import type {
   Time,
   PapelNoJogo,
 } from '../armazenamento/armazenamento.ts';
-import { PATRIMONIO_INICIAL, validarEscalacao, type Escalacao } from '../regras/escalacao.ts';
-import { pontuarTime, type DesempenhoNaRodada, type PontuacaoDoTime } from '../regras/time.ts';
+import { custoDaEscalacao, PATRIMONIO_INICIAL, validarEscalacao, type Escalacao } from '../regras/escalacao.ts';
+import { MULTIPLICADOR_DO_CAPITAO, pontuarTime, type DesempenhoNaRodada, type PontuacaoDoTime } from '../regras/time.ts';
+import {
+  classificar,
+  fasesDoMataMata,
+  rodadasDaCopa,
+  rodadasDosPontosCorridos,
+  situacaoDaChave,
+  situacaoDaCopa,
+  sortearChave,
+  sortearCopa,
+  sortearTabela,
+  type Classificacao,
+  type Consulta,
+  type Desempenho,
+  type Jogo as JogoDoTorneio,
+  type SituacaoDaChave,
+} from '../regras/torneios.ts';
 import { arredondar, type Posicao } from '../regras/tipos.ts';
 import { variacaoDePreco } from '../regras/valorizacao.ts';
 
@@ -28,7 +44,40 @@ export type CodigoDeErro =
   | 'atleta_inativo'
   | 'escalacao_invalida'
   | 'sem_escalacao_na_rodada'
+  | 'torneio_invalido'
   | 'rodada_incompleta';
+
+export type FormatoDeTorneio = 'mata_mata' | 'pontos_corridos' | 'copa';
+
+/** O torneio como o site o guarda: quem participa, quando começa e a semente do sorteio. */
+export interface PedidoDeTorneio {
+  formato: FormatoDeTorneio;
+  timeIds: readonly string[];
+  semente: string;
+  rodadaInicial: number;
+  /** Só nos pontos corridos: turno e returno. */
+  returno?: boolean;
+}
+
+/** Jogo de tabela com a rodada do campeonato e, se já decidido, a pontuação de cada lado. */
+export interface JogoComPlacar extends JogoDoTorneio {
+  pontosA?: number;
+  pontosB?: number;
+}
+
+export interface SituacaoDoTorneio {
+  formato: FormatoDeTorneio;
+  rodadaInicial: number;
+  rodadaFinal: number;
+  rodadaAtual: number;
+  times: Record<string, { nome: string; dono: string }>;
+  /** Pontuação parcial de cada time na rodada em andamento, se houver uma dentro do torneio. */
+  parciais: Record<string, number> | null;
+  mataMata?: SituacaoDaChave;
+  /** Pontos corridos: um grupo só. Copa: um por grupo. */
+  grupos?: { timeIds: string[]; jogos: JogoComPlacar[]; classificacao: Classificacao }[];
+  campeao?: string;
+}
 
 export class ErroDeJogo extends Error {
   readonly codigo: CodigoDeErro;
@@ -474,6 +523,94 @@ export class Jogo {
     const [primeiro, segundo] = criterio === 'valorizacao' ? (['valorizacao', 'pontos'] as const) : (['pontos', 'valorizacao'] as const);
     times.sort((a, b) => b[primeiro] - a[primeiro] || b[segundo] - a[segundo] || a.nome.localeCompare(b.nome));
     return { de, ate, definitiva: mercado.rodada > ate, times };
+  }
+
+  /**
+   * Situação de um torneio de duelos. Nada fica guardado aqui: o sorteio sai
+   * da semente e os resultados, das rodadas já fechadas, de modo que o mesmo
+   * pedido dá sempre a mesma resposta.
+   */
+  async torneio(pedido: PedidoDeTorneio): Promise<SituacaoDoTorneio> {
+    const mercado = await this.mercado();
+    const ids = [...pedido.timeIds];
+    const cadastrados = new Map((await this.#arm.times(this.competicao)).map((t) => [t.id, t]));
+    const desconhecidos = ids.filter((id) => !cadastrados.has(id));
+    if (desconhecidos.length > 0) throw new ErroDeJogo('time_inexistente', desconhecidos.slice(0, 5));
+
+    let rodadas: number;
+    let montar: (consulta: Consulta) => Pick<SituacaoDoTorneio, 'mataMata' | 'grupos' | 'campeao'>;
+    const comPlacar = (jogos: readonly JogoDoTorneio[], consulta: Consulta): JogoComPlacar[] =>
+      jogos.map((j) => {
+        const rodada = pedido.rodadaInicial + j.rodada - 1;
+        const [doA, doB] = [consulta(j.a, rodada), consulta(j.b, rodada)];
+        return { ...j, rodada, ...(doA && doB ? { pontosA: doA.pontos, pontosB: doB.pontos } : {}) };
+      });
+    try {
+      if (pedido.formato === 'mata_mata') {
+        const chave = sortearChave(ids, pedido.semente);
+        rodadas = fasesDoMataMata(ids.length);
+        montar = (consulta) => {
+          const mataMata = situacaoDaChave(chave, pedido.rodadaInicial, consulta, pedido.semente);
+          return { mataMata, campeao: mataMata.campeao };
+        };
+      } else if (pedido.formato === 'pontos_corridos') {
+        const jogos = sortearTabela(ids, pedido.semente, pedido.returno ?? false);
+        rodadas = rodadasDosPontosCorridos(ids.length, pedido.returno ?? false);
+        montar = (consulta) => {
+          const classificacao = classificar(ids, jogos, pedido.rodadaInicial, consulta, pedido.semente);
+          return {
+            grupos: [{ timeIds: ids, jogos: comPlacar(jogos, consulta), classificacao }],
+            campeao: classificacao.completa ? classificacao.linhas[0].timeId : undefined,
+          };
+        };
+      } else {
+        const copa = sortearCopa(ids, pedido.semente);
+        rodadas = rodadasDaCopa(ids.length);
+        montar = (consulta) => {
+          const situacao = situacaoDaCopa(copa, pedido.rodadaInicial, consulta, pedido.semente);
+          return {
+            grupos: copa.grupos.map((timeIds, i) => ({ timeIds, jogos: comPlacar(copa.jogos[i], consulta), classificacao: situacao.grupos[i] })),
+            mataMata: situacao.mataMata,
+            campeao: situacao.mataMata?.campeao,
+          };
+        };
+      }
+    } catch (erro) {
+      throw new ErroDeJogo('torneio_invalido', [erro instanceof Error ? erro.message : String(erro)]);
+    }
+
+    const rodadaFinal = pedido.rodadaInicial + rodadas - 1;
+    const noTorneio = new Set(ids);
+    const fechadas = new Map<string, Desempenho>();
+    let parciais: Record<string, number> | null = null;
+    for (let rodada = pedido.rodadaInicial; rodada <= Math.min(rodadaFinal, mercado.rodada); rodada++) {
+      const congeladas = (await this.#arm.escalacoesDaRodada(this.competicao, rodada)).filter((c) => noTorneio.has(c.timeId));
+      if (mercado.rodada > rodada) {
+        // Rodada fechada. Quem não estava escalado disputa com zero e perde qualquer desempate por custo.
+        for (const id of ids) fechadas.set(`${rodada}|${id}`, { pontos: 0, pontosDoCapitao: 0, custo: Infinity });
+        for (const c of congeladas) {
+          const doCapitao = c.pontuacao?.pontosPorAtleta[c.escalacao.capitaoId] ?? 0;
+          fechadas.set(`${rodada}|${c.timeId}`, {
+            pontos: c.pontuacao?.total ?? 0,
+            pontosDoCapitao: arredondar(c.pontuacao?.bonusDeCapitaoAplicado ? doCapitao / MULTIPLICADOR_DO_CAPITAO : doCapitao),
+            custo: arredondar(custoDaEscalacao(c.escalacao)),
+          });
+        }
+      } else if (mercado.status === 'fechado') {
+        const desempenho = desempenhos((await this.#arm.pontuacoes(this.competicao, rodada))?.atletas ?? {});
+        parciais = Object.fromEntries(ids.map((id) => [id, 0]));
+        for (const c of congeladas) parciais[c.timeId] = (c.pontuacao ?? pontuarTime(c.escalacao, desempenho)).total;
+      }
+    }
+    return {
+      formato: pedido.formato,
+      rodadaInicial: pedido.rodadaInicial,
+      rodadaFinal,
+      rodadaAtual: mercado.rodada,
+      times: Object.fromEntries(ids.map((id) => [id, { nome: cadastrados.get(id)!.nome, dono: cadastrados.get(id)!.dono }])),
+      parciais,
+      ...montar((timeId, rodada) => fechadas.get(`${rodada}|${timeId}`)),
+    };
   }
 
   /** Pontuações dos atletas numa rodada, ou null se ainda não há nenhuma. */
