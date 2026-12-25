@@ -98,6 +98,39 @@ test('torneios pela API: mata-mata e pontos corridos com a pontuação real dos 
   assert.ok(empate.campeao);
 });
 
+test('torneios pela API: repescagem e regras de escalação do torneio', async () => {
+  const meus = async (dono: string) => ((await (await fetch(`${base}/times?dono=${dono}`)).json()) as any).times[0].time_id as string;
+  const times = [await meus('u1'), await meus('u2'), await meus('u3'), await meus('u4')];
+  const pedido = { formato: 'mata_mata', times, semente: 'torneio-4', rodada_inicial: 1 };
+
+  // Sem pedir, não há repescagem na resposta.
+  assert.equal('repescagem' in (await situacao(pedido)).json, false);
+  // Quatro times: dois duelos na primeira fase, os dois perdedores decidem a repescagem na rodada 2.
+  const r = (await situacao({ ...pedido, repescagem: true })).json;
+  const perdedores = r.mata_mata.fases[0].duelos.map((x: any) => (x.vencedor === x.a ? x.b : x.a));
+  assert.equal(r.repescagem.fases.length, 1);
+  assert.equal(r.repescagem.fases[0].rodada, 2);
+  assert.deepEqual([r.repescagem.fases[0].duelos[0].a, r.repescagem.fases[0].duelos[0].b].sort(), [...perdedores].sort());
+  assert.ok(perdedores.includes(r.repescagem.campeao));
+  assert.notEqual(r.repescagem.campeao, r.campeao);
+
+  // Teto de custo abaixo do que os times gastaram (60): todos os escalados ficam irregulares e entram com zero.
+  const comTeto = (await situacao({ ...pedido, restricoes: { teto_de_custo: 50 } })).json;
+  assert.deepEqual(Object.keys(comTeto.irregulares), ['1', '2']);
+  assert.equal(Object.keys(comTeto.irregulares['1']).length, 3); // o quarto time nem escalou
+  assert.deepEqual(comTeto.irregulares['1'][times[0]], ['teto_de_custo']);
+  for (const duelo of comTeto.mata_mata.fases[0].duelos) assert.deepEqual([duelo.pontos_a, duelo.pontos_b], [0, 0]);
+  // Limites folgados (os preços sobem depois da rodada 1): ninguém irregular, resultado igual ao sem regra.
+  const folgado = (await situacao({ ...pedido, restricoes: { teto_de_custo: 500, preco_maximo_por_atleta: 50 } })).json;
+  assert.deepEqual(folgado.irregulares, {});
+  assert.deepEqual(folgado.mata_mata, (await situacao(pedido)).json.mata_mata);
+  // Todos os atletas são do mesmo clube: no máximo 5 por clube deixa todos irregulares.
+  const porClube = (await situacao({ ...pedido, restricoes: { maximo_por_clube: 5 } })).json;
+  assert.deepEqual(porClube.irregulares['1'][times[1]], ['maximo_por_clube']);
+  assert.equal((await situacao({ ...pedido, restricoes: { teto_de_custo: -1 } })).status, 400);
+  assert.equal((await situacao({ ...pedido, restricoes: 'nenhuma' })).status, 400);
+});
+
 test('torneios pela API: pedidos inválidos', async () => {
   const um = await jogo.criarTime('u9', 'Só');
   assert.equal((await situacao({ formato: 'liga', times: [um.id], semente: 's', rodada_inicial: 1 })).status, 400);

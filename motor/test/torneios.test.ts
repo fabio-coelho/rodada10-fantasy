@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import {
   chaveDaCopa,
   classificar,
+  classificarGrupo,
   decidirDuelo,
   embaralhar,
   fasesDoMataMata,
@@ -10,6 +11,7 @@ import {
   rodadasDosPontosCorridos,
   situacaoDaChave,
   situacaoDaCopa,
+  situacaoDaRepescagem,
   sortearChave,
   sortearCopa,
   sortearTabela,
@@ -121,20 +123,26 @@ test('classificação: empate em pontos, vitórias e soma decide no duelo entre 
   assert.deepEqual(linhas.map((l) => l.timeId), ['c', 'a', 'b', 'd']);
 });
 
-test('copa: grupos de quatro, dois classificados, mesmo grupo só se reencontra na final', () => {
-  assert.deepEqual([8, 16, 32, 64].map(rodadasDaCopa), [5, 6, 7, 8]);
+test('copa: grupos de quatro, passam os dois que mais pontuam, mesmo grupo só se reencontra na final', () => {
+  assert.deepEqual([8, 16, 32, 64].map((n) => rodadasDaCopa(n)), [3, 4, 5, 6]);
+  assert.equal(rodadasDaCopa(16, 3), 6);
   assert.throws(() => sortearCopa(times(10), 's'));
   assert.throws(() => sortearCopa(times(4), 's'));
   const copa = sortearCopa(times(16), 's');
   assert.equal(copa.grupos.length, 4);
-  assert.ok(copa.jogos.every((j) => j.length === 6 && Math.max(...j.map((x) => x.rodada)) === 3));
+  assert.ok(copa.grupos.every((g) => g.length === 4));
 
-  const aberta = situacaoDaCopa(copa, 1, (id, rodada) => (rodada <= 2 ? pelaForca(id, rodada) : undefined), 's');
-  assert.equal(aberta.mataMata, undefined);
+  // Antes de a rodada dos grupos fechar não há chave.
+  assert.equal(situacaoDaCopa(copa, 1, () => undefined, 's').mataMata, undefined);
 
   const fechada = situacaoDaCopa(copa, 1, pelaForca, 's');
+  for (const [i, g] of fechada.grupos.entries()) {
+    const esperados = [...copa.grupos[i]].sort((a, b) => Number(b.slice(1)) - Number(a.slice(1)));
+    assert.deepEqual(g.linhas.map((l) => l.timeId), esperados); // ordem pela pontuação
+    assert.deepEqual([g.linhas[0].pontos, g.linhas[0].jogos], [Number(esperados[0].slice(1)), 1]);
+  }
   const mataMata = fechada.mataMata!;
-  assert.deepEqual(mataMata.fases.map((f) => [f.rodada, f.duelos.length]), [[4, 4], [5, 2], [6, 1]]);
+  assert.deepEqual(mataMata.fases.map((f) => [f.rodada, f.duelos.length]), [[2, 4], [3, 2], [4, 1]]);
   assert.equal(mataMata.campeao, 't16');
   const grupoDe = new Map(copa.grupos.flatMap((g, i) => g.map((t) => [t, i] as const)));
   const primeiros = new Set(fechada.grupos.map((g) => g.linhas[0].timeId));
@@ -150,7 +158,28 @@ test('copa: grupos de quatro, dois classificados, mesmo grupo só se reencontra 
   }
 });
 
-test('copa com 12 times: seis classificados, os dois melhores primeiros folgam', () => {
+test('copa: fase de grupos com mais de uma rodada soma as pontuações; empate vai para capitão, custo e sorteio', () => {
+  const grupo = ['a', 'b', 'c', 'd'];
+  const pontos: Record<string, Desempenho[]> = {
+    a: [d(50, 5, 90), d(30, 5, 90)], // 80, capitão 10
+    b: [d(40, 9, 90), d(40, 3, 90)], // 80, capitão 12
+    c: [d(70, 1, 80), d(5, 1, 80)], // 75, custo 160
+    d: [d(35, 1, 70), d(40, 1, 70)], // 75, custo 140: mais barato
+  };
+  const consulta: Consulta = (id, rodada) => pontos[id][rodada - 7];
+  const completa = classificarGrupo(grupo, 7, 2, consulta, 's');
+  assert.equal(completa.completa, true);
+  assert.deepEqual(completa.linhas.map((l) => [l.timeId, l.pontos, l.jogos]), [['b', 80, 2], ['a', 80, 2], ['d', 75, 2], ['c', 75, 2]]);
+  // Só a primeira rodada fechada: classificação provisória, grupo incompleto.
+  const parcial = classificarGrupo(grupo, 7, 2, (id, rodada) => (rodada === 7 ? consulta(id, rodada) : undefined), 's');
+  assert.equal(parcial.completa, false);
+  assert.deepEqual(parcial.linhas.map((l) => l.timeId), ['c', 'a', 'b', 'd']);
+  // Tudo igual: sorteio, sempre o mesmo.
+  const iguais = classificarGrupo(grupo, 1, 1, () => d(10, 1, 50), 's').linhas.map((l) => l.timeId);
+  assert.deepEqual(iguais, classificarGrupo([...grupo].reverse(), 1, 1, () => d(10, 1, 50), 's').linhas.map((l) => l.timeId));
+});
+
+test('copa com 12 times: seis classificados, os dois primeiros de melhor campanha folgam', () => {
   const copa = sortearCopa(times(12), 's');
   const { grupos, mataMata } = situacaoDaCopa(copa, 1, pelaForca, 's');
   const chave = chaveDaCopa(grupos);
@@ -161,4 +190,22 @@ test('copa com 12 times: seis classificados, os dois melhores primeiros folgam',
   assert.equal(folgam.length, 2);
   assert.ok(folgam.every((t) => primeiros.has(t!)));
   assert.equal(mataMata!.campeao, 't12');
+});
+
+test('mata-mata com repescagem: quem perde um duelo da primeira fase disputa uma chave paralela', () => {
+  // 13 times: 5 duelos e 3 folgas na primeira fase; os 5 perdedores vão para a repescagem.
+  const chave = sortearChave(times(13), 's');
+  const principal = situacaoDaChave(chave, 10, pelaForca, 's');
+  const perdedores = principal.fases[0].duelos.filter((x) => x.a && x.b).map((x) => (x.vencedor === x.a ? x.b : x.a) as string);
+  assert.equal(perdedores.length, 5);
+  const repescagem = situacaoDaRepescagem(principal, pelaForca, 's')!;
+  assert.deepEqual(repescagem.fases.map((f) => f.rodada), [11, 12, 13]); // começa na rodada seguinte e acaba antes da final
+  const naRepescagem = repescagem.fases[0].duelos.flatMap((x) => [x.a, x.b]).filter((t) => typeof t === 'string');
+  assert.deepEqual([...naRepescagem].sort(), [...perdedores].sort());
+  assert.equal(repescagem.campeao, [...perdedores].sort().at(-1)); // o mais forte entre os perdedores
+
+  // Primeira fase ainda aberta: a repescagem existe, mas espera.
+  assert.equal(situacaoDaRepescagem(situacaoDaChave(chave, 10, () => undefined, 's'), () => undefined, 's'), null);
+  // Com um duelo só na primeira fase não há com quem disputar.
+  assert.equal(situacaoDaRepescagem(situacaoDaChave(sortearChave(times(3), 's'), 1, pelaForca, 's'), pelaForca, 's'), undefined);
 });

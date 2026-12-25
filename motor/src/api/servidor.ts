@@ -5,8 +5,8 @@ import { ETIQUETAS_DE_TIME, type AtletaDoMercado, type EtiquetaDeTime, type Time
 import { ESQUEMAS } from '../regras/escalacao.ts';
 import type { Posicao } from '../regras/tipos.ts';
 import { minimoParaValorizar } from '../regras/valorizacao.ts';
-import type { Duelo, Linha } from '../regras/torneios.ts';
-import { ErroDeJogo, type CodigoDeErro, type FormatoDeTorneio, type Jogo } from '../servicos/jogo.ts';
+import type { Duelo, Linha, SituacaoDaChave } from '../regras/torneios.ts';
+import { ErroDeJogo, type CodigoDeErro, type FormatoDeTorneio, type Jogo, type RestricoesDoTorneio } from '../servicos/jogo.ts';
 
 /**
  * API HTTP do motor, para ser chamada pelo servidor do Rodada10 (não pelo
@@ -65,6 +65,25 @@ const dueloDaApi = (d: Duelo) => ({
   vencedor: d.vencedor ?? null,
   criterio: d.criterio ?? null,
 });
+const chaveDaApi = (chave: SituacaoDaChave) => ({
+  vice: chave.vice ?? null,
+  fases: chave.fases.map((f) => ({ rodada: f.rodada, duelos: f.duelos.map(dueloDaApi) })),
+});
+/** Regras de escalação do torneio vindas do pedido: números positivos, ou ausentes. */
+function restricoesDoTorneio(valor: unknown): RestricoesDoTorneio {
+  if (valor === undefined || valor === null) return {};
+  if (typeof valor !== 'object' || Array.isArray(valor)) throw new ErroHttp(400, 'campo_invalido: restricoes');
+  const bruto = valor as Record<string, unknown>;
+  const restricoes: RestricoesDoTorneio = {};
+  const campos = [['teto_de_custo', 'tetoDeCusto'], ['maximo_por_clube', 'maximoPorClube'], ['preco_maximo_por_atleta', 'precoMaximoPorAtleta']] as const;
+  for (const [daApi, interno] of campos) {
+    if (bruto[daApi] === undefined || bruto[daApi] === null) continue;
+    const numero = Number(bruto[daApi]);
+    if (!Number.isFinite(numero) || numero <= 0) throw new ErroHttp(400, `campo_invalido: restricoes.${daApi}`);
+    restricoes[interno] = numero;
+  }
+  return restricoes;
+}
 const linhaDaApi = (l: Linha, i: number) => ({
   posicao: i + 1,
   time_id: l.timeId,
@@ -291,6 +310,9 @@ async function rotear(jogo: Jogo, metodo: string, url: URL, req: IncomingMessage
         semente: texto(corpo.semente, 'semente'),
         rodadaInicial,
         returno: corpo.returno === true,
+        repescagem: corpo.repescagem === true,
+        restricoes: restricoesDoTorneio(corpo.restricoes),
+        ...(corpo.rodadas_de_grupos !== undefined ? { rodadasDeGrupos: Number(corpo.rodadas_de_grupos) } : {}),
       });
       return [
         200,
@@ -302,19 +324,22 @@ async function rotear(jogo: Jogo, metodo: string, url: URL, req: IncomingMessage
           campeao: t.campeao ?? null,
           times: t.times,
           parciais: t.parciais,
+          ...(t.rodadasDeGrupos ? { rodadas_de_grupos: t.rodadasDeGrupos } : {}),
           ...(t.grupos
             ? {
                 grupos: t.grupos.map((g) => ({
                   times: g.timeIds,
                   completa: g.classificacao.completa,
                   classificacao: g.classificacao.linhas.map(linhaDaApi),
+                  ...(g.pontosPorRodada ? { pontos_por_rodada: g.pontosPorRodada } : {}),
                   jogos: g.jogos.map((j) => ({ rodada: j.rodada, a: j.a, b: j.b, pontos_a: j.pontosA ?? null, pontos_b: j.pontosB ?? null })),
                 })),
               }
             : {}),
-          ...(t.mataMata
-            ? { mata_mata: { vice: t.mataMata.vice ?? null, fases: t.mataMata.fases.map((f) => ({ rodada: f.rodada, duelos: f.duelos.map(dueloDaApi) })) } }
-            : {}),
+          irregulares: t.irregulares,
+          ...(t.mataMata ? { mata_mata: chaveDaApi(t.mataMata) } : {}),
+          // Ausente: o torneio não tem repescagem. null: ela espera o fim da primeira fase.
+          ...(t.repescagem !== undefined ? { repescagem: t.repescagem && { campeao: t.repescagem.campeao ?? null, ...chaveDaApi(t.repescagem) } } : {}),
         },
       ];
     }

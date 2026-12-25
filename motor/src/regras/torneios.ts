@@ -151,6 +151,25 @@ export function situacaoDaChave(
   return { fases, campeao: final.vencedor, vice: (final.vencedor === final.a ? final.b : final.a) ?? undefined };
 }
 
+/**
+ * Repescagem: quem perde um duelo da primeira fase disputa uma chave paralela
+ * a partir da rodada seguinte. Quem folgou na primeira fase não entra.
+ * Devolve undefined quando não há perdedores suficientes para uma chave, e
+ * null enquanto a primeira fase não termina.
+ */
+export function situacaoDaRepescagem(
+  principal: SituacaoDaChave,
+  consulta: Consulta,
+  semente: string,
+): SituacaoDaChave | null | undefined {
+  const primeira = principal.fases[0];
+  const disputados = primeira.duelos.filter((d) => typeof d.a === 'string' && typeof d.b === 'string');
+  if (disputados.length < 2) return undefined;
+  if (disputados.some((d) => !d.vencedor)) return null;
+  const perdedores = disputados.map((d) => (d.vencedor === d.a ? d.b : d.a) as string);
+  return situacaoDaChave(sortearChave(perdedores, `${semente}|repescagem`), primeira.rodada + 1, consulta, `${semente}|repescagem`);
+}
+
 // ---------- Pontos corridos ----------
 
 export interface Jogo {
@@ -261,27 +280,67 @@ export function classificar(
 // ---------- Copa ----------
 
 export const TIMES_POR_GRUPO = 4;
-export const RODADAS_DA_FASE_DE_GRUPOS = TIMES_POR_GRUPO - 1;
 
 export interface Copa {
   grupos: string[][];
-  /** Jogos de cada grupo, na mesma ordem de `grupos`. */
-  jogos: Jogo[][];
 }
 
-/** Grupos de quatro sorteados, com a tabela de cada um. */
+/** Grupos de quatro sorteados. */
 export function sortearCopa(timeIds: readonly string[], semente: string): Copa {
+  if (new Set(timeIds).size !== timeIds.length) throw new Error('Há time repetido no torneio.');
   if (timeIds.length < 2 * TIMES_POR_GRUPO || timeIds.length % TIMES_POR_GRUPO !== 0) {
     throw new Error('A copa precisa de um número de times múltiplo de 4, a partir de 8.');
   }
   const sorteados = embaralhar(timeIds, semente);
   const grupos: string[][] = [];
   for (let i = 0; i < sorteados.length; i += TIMES_POR_GRUPO) grupos.push(sorteados.slice(i, i + TIMES_POR_GRUPO));
-  return { grupos, jogos: grupos.map((grupo, i) => sortearTabela(grupo, `${semente}|grupo-${i}`)) };
+  return { grupos };
 }
 
-/** Rodadas de uma copa com n times: três de grupos mais as do mata-mata. */
-export const rodadasDaCopa = (n: number) => RODADAS_DA_FASE_DE_GRUPOS + fasesDoMataMata((n / TIMES_POR_GRUPO) * 2);
+/** Rodadas de uma copa com n times: as da fase de grupos mais as do mata-mata. */
+export const rodadasDaCopa = (n: number, rodadasDeGrupos = 1) => rodadasDeGrupos + fasesDoMataMata((n / TIMES_POR_GRUPO) * 2);
+
+/**
+ * Classificação de um grupo da copa. Não há duelo dentro do grupo: os quatro
+ * pontuam nas rodadas da fase e vale a soma. Em `pontos` e `soma` vai essa
+ * soma; `jogos` conta as rodadas já fechadas. Desempate como no duelo: soma
+ * dos pontos do capitão, menor custo somado e sorteio.
+ */
+export function classificarGrupo(
+  timeIds: readonly string[],
+  rodadaInicial: number,
+  rodadasDeGrupos: number,
+  consulta: Consulta,
+  semente: string,
+): Classificacao {
+  let completa = true;
+  const campanhas = timeIds.map((timeId) => {
+    const linha: Linha = { timeId, pontos: 0, jogos: 0, vitorias: 0, empates: 0, derrotas: 0, soma: 0 };
+    let doCapitao = 0;
+    let custo = 0;
+    for (let rodada = rodadaInicial; rodada < rodadaInicial + rodadasDeGrupos; rodada++) {
+      const feito = consulta(timeId, rodada);
+      if (!feito) {
+        completa = false;
+        continue;
+      }
+      linha.jogos++;
+      linha.soma = Math.round((linha.soma + feito.pontos) * 100) / 100;
+      doCapitao += feito.pontosDoCapitao;
+      custo += feito.custo;
+    }
+    linha.pontos = linha.soma;
+    return { linha, doCapitao, custo };
+  });
+  campanhas.sort(
+    (a, b) =>
+      b.linha.soma - a.linha.soma ||
+      b.doCapitao - a.doCapitao ||
+      (a.custo === b.custo ? 0 : a.custo < b.custo ? -1 : 1) ||
+      bilhete(semente, a.linha.timeId) - bilhete(semente, b.linha.timeId),
+  );
+  return { linhas: campanhas.map((c) => c.linha), completa };
+}
 
 /**
  * Chave do mata-mata da copa. Primeiro e segundo de cada grupo caem em lados
@@ -302,8 +361,6 @@ export function chaveDaCopa(classificacoes: readonly Classificacao[]): (string |
     if (folgas === 0) return lado.map((v) => v.linha.timeId);
     const campanha = (a: Vaga, b: Vaga) =>
       Number(b.primeiro) - Number(a.primeiro) ||
-      b.linha.pontos - a.linha.pontos ||
-      b.linha.vitorias - a.linha.vitorias ||
       b.linha.soma - a.linha.soma;
     const ordem = [...lado].sort(campanha).map((v) => v.linha.timeId);
     const posicoes: (string | null)[] = ordem.slice(0, folgas).flatMap((t) => [t, null]);
@@ -319,11 +376,14 @@ export interface SituacaoDaCopa {
   mataMata?: SituacaoDaChave;
 }
 
-export function situacaoDaCopa(copa: Copa, rodadaInicial: number, consulta: Consulta, semente: string): SituacaoDaCopa {
-  const grupos = copa.grupos.map((grupo, i) => classificar(grupo, copa.jogos[i], rodadaInicial, consulta, `${semente}|grupo-${i}`));
+export function situacaoDaCopa(
+  copa: Copa,
+  rodadaInicial: number,
+  consulta: Consulta,
+  semente: string,
+  rodadasDeGrupos = 1,
+): SituacaoDaCopa {
+  const grupos = copa.grupos.map((grupo, i) => classificarGrupo(grupo, rodadaInicial, rodadasDeGrupos, consulta, `${semente}|grupo-${i}`));
   if (grupos.some((g) => !g.completa)) return { grupos };
-  return {
-    grupos,
-    mataMata: situacaoDaChave(chaveDaCopa(grupos), rodadaInicial + RODADAS_DA_FASE_DE_GRUPOS, consulta, semente),
-  };
+  return { grupos, mataMata: situacaoDaChave(chaveDaCopa(grupos), rodadaInicial + rodadasDeGrupos, consulta, semente) };
 }

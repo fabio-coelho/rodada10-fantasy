@@ -65,6 +65,33 @@
   .etiqueta { font-size: 11px; padding: 2px 7px; border-radius: 999px; background: var(--fundo); color: var(--suave); }
   .scouts { color: var(--suave); font-size: 12px; }
   .oculto { display: none; }
+  /* Torneios */
+  .chave { display: flex; gap: 18px; overflow-x: auto; padding-bottom: 6px; }
+  .fase { min-width: 220px; flex: 1; display: flex; flex-direction: column; }
+  .fase > small, .grupo-da-copa > small { color: var(--suave); text-transform: uppercase; letter-spacing: .04em; font-size: 11px; margin-bottom: 6px; display: block; }
+  .duelos { flex: 1; display: flex; flex-direction: column; justify-content: space-around; gap: 10px; }
+  .duelo { border: 1px solid var(--borda); border-radius: 8px; overflow: hidden; background: var(--cartao); }
+  .duelo .lado { display: flex; justify-content: space-between; gap: 10px; padding: 6px 9px; }
+  .duelo .lado + .lado { border-top: 1px solid var(--borda); }
+  .duelo .lado .nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .duelo .lado b { font-variant-numeric: tabular-nums; }
+  .duelo .venceu { background: var(--marca-clara); font-weight: 600; }
+  .duelo .perdeu { color: var(--suave); }
+  .duelo .vago { color: var(--suave); font-style: italic; }
+  .duelo .nota { font-size: 11px; color: var(--suave); padding: 3px 9px; border-top: 1px dashed var(--borda); }
+  .duelo .ao-vivo b, tr.ao-vivo .placar { color: var(--alerta); font-weight: 600; }
+  .jogos-do-torneio { table-layout: fixed; }
+  .jogos-do-torneio td { overflow: hidden; text-overflow: ellipsis; }
+  .jogos-do-torneio td.placar { width: 124px; }
+  .jogos-do-torneio td.da-rodada { width: 70px; font-size: 12px; color: var(--suave); }
+  .estreito { max-width: 820px; }
+  .meu .nome::before { content: '● '; color: var(--marca); }
+  .grupos-da-copa { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 14px; margin-bottom: 16px; }
+  .grupo-da-copa { border: 1px solid var(--borda); border-radius: 8px; padding: 10px; overflow-x: auto; }
+  tr.classificado td:first-child { box-shadow: inset 3px 0 0 var(--marca); }
+  .jogos-do-torneio td { border-bottom: 0; padding: 4px 8px; }
+  .lista-de-times { max-height: 220px; overflow: auto; border: 1px solid var(--borda); border-radius: 8px; padding: 6px 10px; display: grid; gap: 4px; }
+  .campo-do-dialogo { font: inherit; padding: 6px 8px; width: 100%; border: 1px solid var(--borda); border-radius: 8px; }
   /* Campo inteiro: ataque junto ao gol de cima, goleiro no gol de baixo. */
   .campo { position: relative; margin-top: 10px; padding: 26px 4px 16px; min-height: 560px; border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between;
     background: repeating-linear-gradient(180deg, #2f8f5b 0 56px, #2a8554 56px 112px); box-shadow: inset 0 0 0 2px #ffffff99; }
@@ -116,6 +143,7 @@
   <button data-aba="escalacao" class="ativa">Escalação</button>
   <button data-aba="parciais">Pontuação</button>
   <button data-aba="ranking">Meus times</button>
+  <button data-aba="torneios">Torneios</button>
   <button data-aba="partidas">Partidas</button>
 </nav>
 <main>
@@ -171,6 +199,14 @@
     <p class="aviso">Comparação entre os seus times. O ranking de cada torneio fica no próprio torneio, com os times inscritos nele.</p>
     <table><thead><tr><th class="n">#</th><th>Time</th><th>Etiqueta</th><th>Escalação</th><th class="n">Pontos na rodada</th><th class="n">Total</th><th class="n">Patrimônio</th><th></th></tr></thead><tbody id="ranking"></tbody></table>
   </section>
+  <section id="aba-torneios" class="cartao oculto">
+    <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px">
+      <h2 style="margin:0">Torneios</h2>
+      <div class="chips" id="lista-de-torneios"></div>
+      <button class="mini" data-novo-torneio="1" style="margin-left:auto">Novo torneio</button>
+    </div>
+    <div id="torneio"></div>
+  </section>
   <section id="aba-partidas" class="cartao oculto">
     <h2 id="titulo-partidas">Partidas</h2>
     <table><tbody id="partidas"></tbody></table>
@@ -193,6 +229,37 @@
     <div class="acoes" style="margin:0;justify-content:flex-end"><button class="mini" value="cancelar" formnovalidate>Cancelar</button><button class="principal" value="ok">Salvar</button></div>
   </form>
 </dialog>
+<dialog id="dialogo-torneio" style="border:1px solid var(--borda);border-radius:10px;padding:18px;width:min(460px,92vw)">
+  <form method="dialog" style="display:grid;gap:12px">
+    <b>Novo torneio de teste</b>
+    <label>Nome<br><input id="torneio-nome" required maxlength="40" class="campo-do-dialogo"></label>
+    <label>Formato<br>
+      <select id="torneio-formato" class="campo-do-dialogo">
+        <option value="mata_mata">Mata-mata</option>
+        <option value="pontos_corridos">Pontos corridos</option>
+        <option value="copa">Copa (grupos de 4, passam 2, depois mata-mata)</option>
+      </select>
+    </label>
+    <label id="torneio-linha-returno" class="oculto"><input type="checkbox" id="torneio-returno"> Turno e returno</label>
+    <label id="torneio-linha-repescagem"><input type="checkbox" id="torneio-repescagem"> Repescagem para quem perde na primeira fase</label>
+    <label id="torneio-linha-grupos" class="oculto">Rodadas da fase de grupos<br><input id="torneio-grupos" type="number" min="1" max="10" value="1" class="campo-do-dialogo"></label>
+    <label>Rodada de início<br><input id="torneio-rodada" type="number" min="1" required class="campo-do-dialogo"></label>
+    <div>Times participantes
+      <div class="lista-de-times" id="torneio-times"></div>
+    </div>
+    <details>
+      <summary style="cursor:pointer">Regras de escalação do torneio (opcional)</summary>
+      <div style="display:grid;gap:8px;margin-top:8px">
+        <label>Teto de custo do time, em moedas<br><input id="torneio-teto" type="number" min="1" step="0.01" placeholder="sem teto" class="campo-do-dialogo"></label>
+        <label>Máximo de atletas do mesmo clube<br><input id="torneio-por-clube" type="number" min="1" max="12" placeholder="sem limite" class="campo-do-dialogo"></label>
+        <label>Preço máximo de cada atleta, em moedas<br><input id="torneio-preco-maximo" type="number" min="1" step="0.01" placeholder="sem limite" class="campo-do-dialogo"></label>
+        <span class="aviso">A escalação do time é uma só. Na rodada em que ela não cumprir estas regras, o time entra neste torneio com zero ponto.</span>
+      </div>
+    </details>
+    <span class="aviso" id="torneio-resumo"></span>
+    <div class="acoes" style="margin:0;justify-content:flex-end"><button class="mini" value="cancelar" formnovalidate>Cancelar</button><button class="principal" value="ok" id="torneio-criar">Sortear e criar</button></div>
+  </form>
+</dialog>
 <script>
 const ETIQUETAS = { valorizacao: 'Valorização', tiro_curto: 'Tiro curto', regular: 'Regular' };
 const POSICOES = [[1, 'gol', 'Goleiro'], [2, 'lat', 'Laterais'], [3, 'zag', 'Zagueiros'], [4, 'mei', 'Meias'], [5, 'ata', 'Atacantes'], [6, 'tec', 'Técnico']];
@@ -206,7 +273,7 @@ const texto = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;',
 let dono = new URLSearchParams(location.search).get('dono') ?? localStorage.getItem('r10_dono');
 if (!dono) { dono = crypto.randomUUID(); localStorage.setItem('r10_dono', dono); }
 
-const estado = { mercado: null, atletas: [], porId: new Map(), clubes: {}, esquemas: {}, times: [], time: null,
+const estado = { mercado: null, atletas: [], porId: new Map(), clubes: {}, esquemas: {}, times: [], time: null, torneio: null, rodadaDoTorneio: null, meusTimes: new Set(),
   edicao: { esquema: '4-4-2', titulares: [], reservas: [], luxo: null, capitao: null }, filtroPosicao: 0, filtroStatus: new Set(), aba: 'escalacao' };
 
 // Chave de acesso do teste: chega uma vez pelo endereço (?chave=...), fica guardada no navegador e sai do endereço.
@@ -497,7 +564,170 @@ async function desenharPartidas() {
   }).join('') || '<tr><td class="aviso">A tabela da rodada ainda não foi carregada.</td></tr>';
 }
 
-const DESENHO = { escalacao: redesenhar, parciais: desenharParciais, ranking: desenharRanking, partidas: desenharPartidas };
+// ---------- Torneios ----------
+// Na tela de teste o torneio fica guardado neste navegador; no site, é o site que guarda.
+// O motor só recebe a definição (formato, times, rodada de início, semente do sorteio) e devolve a situação.
+const FORMATOS = { mata_mata: 'Mata-mata', pontos_corridos: 'Pontos corridos', copa: 'Copa' };
+const CRITERIOS = { capitao: 'decidido pelo capitão', custo: 'decidido pelo menor custo', sorteio: 'decidido por sorteio' };
+const torneiosSalvos = () => { try { return JSON.parse(localStorage.getItem('r10_torneios') ?? '[]'); } catch { return []; } };
+const guardarTorneios = (lista) => localStorage.setItem('r10_torneios', JSON.stringify(lista));
+const IRREGULARIDADES = { teto_de_custo: 'passou do teto de custo', maximo_por_clube: 'atletas demais do mesmo clube', preco_maximo_por_atleta: 'atleta acima do preço máximo' };
+const REGRAS_DO_TORNEIO = [['teto_de_custo', 'torneio-teto', (v) => `teto de ${moeda(v)} moedas`], ['maximo_por_clube', 'torneio-por-clube', (v) => `até ${v} por clube`], ['preco_maximo_por_atleta', 'torneio-preco-maximo', (v) => `atletas de até ${moeda(v)} moedas`]];
+// O que do torneio guardado vai no pedido ao motor.
+const pedidoDoTorneio = (t) => ({ formato: t.formato, times: t.times, semente: t.semente, rodada_inicial: t.rodada_inicial, returno: t.returno === true, repescagem: t.repescagem === true,
+  ...(Number.isInteger(t.rodadas_de_grupos) ? { rodadas_de_grupos: t.rodadas_de_grupos } : {}), ...(t.restricoes ? { restricoes: t.restricoes } : {}) });
+// Um torneio de teste pode ser passado a outra pessoa pelo endereço (?torneio=...): quem abre o link passa a vê-lo.
+const linkDoTorneio = (t) => `${location.origin}/?torneio=${encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify(t)))))}#torneios`;
+{
+  const recebido = new URLSearchParams(location.search).get('torneio');
+  if (recebido) {
+    try {
+      const t = JSON.parse(decodeURIComponent(escape(atob(recebido))));
+      if (t && typeof t.id === 'string' && FORMATOS[t.formato] && Array.isArray(t.times) && typeof t.semente === 'string' && Number.isInteger(t.rodada_inicial)) {
+        const restricoes = Object.fromEntries(REGRAS_DO_TORNEIO.map(([campo]) => [campo, Number(t.restricoes?.[campo])]).filter(([, valor]) => valor > 0));
+        const torneio = { ...(Object.keys(restricoes).length ? { restricoes } : {}), repescagem: t.repescagem === true, id: t.id, nome: String(t.nome ?? 'Torneio').slice(0, 40), formato: t.formato, times: t.times.map(String), semente: t.semente, rodada_inicial: t.rodada_inicial, returno: t.returno === true, ...(Number.isInteger(t.rodadas_de_grupos) ? { rodadas_de_grupos: t.rodadas_de_grupos } : {}) };
+        guardarTorneios([...torneiosSalvos().filter((x) => x.id !== torneio.id), torneio]);
+        estado.torneio = torneio.id;
+      }
+    } catch { /* link de torneio inválido: ignora */ }
+    const limpo = new URL(location.href);
+    limpo.searchParams.delete('torneio');
+    history.replaceState(null, '', limpo);
+  }
+}
+const pontosOuVazio = (p) => (p === null || p === undefined ? '' : moeda(p));
+
+/** Rodadas que o torneio ocupa, ou a explicação de por que o número de times não serve. */
+function rodadasDoTorneio(formato, n, returno, deGrupos = 1) {
+  if (formato === 'mata_mata') return n < 2 ? 'O mata-mata precisa de pelo menos 2 times.' : Math.ceil(Math.log2(n));
+  if (formato === 'pontos_corridos') return n < 2 ? 'Os pontos corridos precisam de pelo menos 2 times.' : (n % 2 === 0 ? n - 1 : n) * (returno ? 2 : 1);
+  return n < 8 || n % 4 !== 0 ? 'A copa precisa de 8, 12, 16... times (múltiplo de 4).' : deGrupos + Math.ceil(Math.log2(n / 2));
+}
+
+function ladoDoDuelo(id, pontos, duelo, s, aoVivo) {
+  if (id === null) return '<div class="lado vago">folga</div>';
+  if (id === undefined) return '<div class="lado vago">a definir</div>';
+  const classes = ['lado', duelo.vencedor === id ? 'venceu' : duelo.vencedor ? 'perdeu' : '', estado.meusTimes.has(id) ? 'meu' : '', aoVivo ? 'ao-vivo' : ''].filter(Boolean).join(' ');
+  return `<div class="${classes}"><span class="nome">${texto(s.times[id]?.nome ?? id)}</span><b>${pontosOuVazio(aoVivo ? s.parciais[id] : pontos)}</b></div>`;
+}
+
+function chaveDoTorneio(s, chave = s.mata_mata) {
+  const fases = chave.fases;
+  const nomeDaFase = (i) => ({ 1: 'Final', 2: 'Semifinal', 3: 'Quartas de final', 4: 'Oitavas de final' })[fases.length - i] ?? `${i + 1}ª fase`;
+  return `<div class="chave">${fases.map((f, i) => `<div class="fase"><small>${nomeDaFase(i)} · rodada ${f.rodada}</small><div class="duelos">${f.duelos.map((d) => {
+    const aoVivo = Boolean(s.parciais) && f.rodada === s.rodada_atual && !d.vencedor && d.a && d.b;
+    const nota = CRITERIOS[d.criterio] ? `<div class="nota">${CRITERIOS[d.criterio]}</div>` : '';
+    return `<div class="duelo">${ladoDoDuelo(d.a, d.pontos_a, d, s, aoVivo)}${ladoDoDuelo(d.b, d.pontos_b, d, s, aoVivo)}${nota}</div>`;
+  }).join('')}</div></div>`).join('')}</div>`;
+}
+
+function tabelaDoGrupo(g, s, classificados) {
+  return `<table><thead><tr><th class="n">#</th><th>Time</th><th class="n" title="Pontos">P</th><th class="n" title="Jogos">J</th><th class="n" title="Vitórias">V</th><th class="n" title="Empates">E</th><th class="n" title="Derrotas">D</th><th class="n" title="Soma das pontuações">Soma</th></tr></thead><tbody>${g.classificacao.map((l) =>
+    `<tr class="${l.posicao <= classificados ? 'classificado' : ''}${estado.meusTimes.has(l.time_id) ? ' meu' : ''}"><td class="n">${l.posicao}</td><td><span class="nome">${texto(s.times[l.time_id]?.nome ?? l.time_id)}</span></td><td class="n"><b>${l.pontos}</b></td><td class="n">${l.jogos}</td><td class="n">${l.vitorias}</td><td class="n">${l.empates}</td><td class="n">${l.derrotas}</td><td class="n">${moeda(l.soma)}</td></tr>`).join('')}</tbody></table>`;
+}
+
+// Grupo da copa: não há duelo, vale a soma da pontuação dos quatro nas rodadas da fase.
+function grupoDaCopa(g, s) {
+  const rodadas = s.rodadas_de_grupos;
+  return `<table><thead><tr><th class="n">#</th><th>Time</th>${rodadas.length > 1 ? rodadas.map((r) => `<th class="n">R${r}</th>`).join('') : ''}<th class="n">Pontos</th></tr></thead><tbody>${(() => {
+    // Com a rodada em andamento, a ordem mostrada já soma a parcial: é provisória até o fechamento.
+    const aoVivo = Boolean(s.parciais) && rodadas.includes(s.rodada_atual);
+    if (!aoVivo) return g.classificacao;
+    return g.classificacao.map((l) => ({ ...l, provisorio: l.soma + s.parciais[l.time_id] })).sort((a, b) => b.provisorio - a.provisorio).map((l, i) => ({ ...l, posicao: i + 1 }));
+  })().map((l) => {
+    const aoVivo = Boolean(s.parciais) && rodadas.includes(s.rodada_atual);
+    const porRodada = g.pontos_por_rodada[l.time_id].map((p, i) => (p === null && aoVivo && rodadas[i] === s.rodada_atual ? `<td class="n placar">${moeda(s.parciais[l.time_id])}</td>` : `<td class="n">${pontosOuVazio(p) || '–'}</td>`));
+    const total = aoVivo ? l.soma + s.parciais[l.time_id] : l.soma;
+    return `<tr class="${g.completa && l.posicao <= 2 ? 'classificado' : ''}${estado.meusTimes.has(l.time_id) ? ' meu' : ''}${aoVivo ? ' ao-vivo' : ''}"><td class="n">${l.posicao}</td><td><span class="nome">${texto(s.times[l.time_id]?.nome ?? l.time_id)}</span></td>${rodadas.length > 1 ? porRodada.join('') : ''}<td class="n placar">${l.jogos || aoVivo ? moeda(total) : '–'}</td></tr>`;
+  }).join('')}</tbody></table>`;
+}
+
+function jogosDoGrupo(jogos, s, comRodada) {
+  return `<table class="jogos-do-torneio"><tbody>${jogos.map((j) => {
+    const aoVivo = Boolean(s.parciais) && j.rodada === s.rodada_atual && j.pontos_a === null;
+    const [pa, pb] = aoVivo ? [s.parciais[j.a], s.parciais[j.b]] : [j.pontos_a, j.pontos_b];
+    const nome = (id) => `<span class="${estado.meusTimes.has(id) ? 'meu' : ''}"><span class="nome">${texto(s.times[id]?.nome ?? id)}</span></span>`;
+    const forte = (id, meu, outro) => (meu !== null && outro !== null && meu > outro ? `<b>${nome(id)}</b>` : nome(id));
+    return `<tr class="${aoVivo ? 'ao-vivo' : ''}">${comRodada ? `<td class="da-rodada">rodada ${j.rodada}</td>` : ''}<td style="text-align:right">${forte(j.a, pa, pb)}</td><td class="placar">${pa === null ? '×' : `${moeda(pa)} × ${moeda(pb)}`}</td><td>${forte(j.b, pb, pa)}</td></tr>`;
+  }).join('')}</tbody></table>`;
+}
+
+async function desenharTorneios() {
+  const lista = torneiosSalvos();
+  const atual = lista.find((t) => t.id === estado.torneio) ?? lista[0];
+  $('lista-de-torneios').innerHTML = lista.map((t) => `<button data-torneio="${texto(t.id)}" class="${t === atual ? 'ativa' : ''}">${texto(t.nome)}</button>`).join('');
+  if (!atual) {
+    $('torneio').innerHTML = '<p class="aviso">Nenhum torneio ainda. Crie um para testar mata-mata, pontos corridos ou copa entre os seus times e os times de teste.</p>';
+    return;
+  }
+  estado.torneio = atual.id;
+  let s;
+  try {
+    s = await api('POST', '/torneios/situacao', pedidoDoTorneio(atual));
+  } catch (erro) {
+    $('torneio').innerHTML = `<p class="aviso erro">Não foi possível montar o torneio: ${texto(erro.detalhes?.[0] ?? explicar(erro))}</p><button class="mini" data-excluir-torneio="${texto(atual.id)}">Excluir torneio</button>`;
+    return;
+  }
+  estado.meusTimes = new Set(estado.times.map((t) => t.time_id));
+  const situacao = s.campeao ? `Campeão: <b>${texto(s.times[s.campeao].nome)}</b>` : s.rodada_atual < s.rodada_inicial ? 'ainda não começou' : s.parciais ? `rodada ${s.rodada_atual} em andamento, placares parciais em vermelho` : 'em andamento';
+  let corpo = '';
+  if (s.formato === 'pontos_corridos') {
+    const g = s.grupos[0];
+    const rodadas = [...new Set(g.jogos.map((j) => j.rodada))];
+    const vista = rodadas.includes(estado.rodadaDoTorneio) ? estado.rodadaDoTorneio : Math.min(Math.max(s.rodada_atual, s.rodada_inicial), s.rodada_final);
+    corpo = `<div class="estreito">${tabelaDoGrupo(g, s, 0)}<div style="margin:14px 0 6px;display:flex;gap:8px;align-items:center"><b>Jogos</b><select id="rodada-do-torneio" class="mini">${rodadas.map((r) => `<option value="${r}"${r === vista ? ' selected' : ''}>Rodada ${r}</option>`).join('')}</select></div>${jogosDoGrupo(g.jogos.filter((j) => j.rodada === vista), s, false)}</div>`;
+  } else if (s.formato === 'copa') {
+    corpo = `<div class="grupos-da-copa" style="grid-template-columns:repeat(auto-fill,minmax(${270 + (s.rodadas_de_grupos.length > 1 ? 58 * s.rodadas_de_grupos.length : 0)}px,1fr))">${s.grupos.map((g, i) => `<div class="grupo-da-copa"><small>Grupo ${String.fromCharCode(65 + i)}</small>${grupoDaCopa(g, s)}</div>`).join('')}</div>`
+      + (s.mata_mata ? chaveDoTorneio(s) : '<p class="aviso">Passam os dois que mais pontuarem em cada grupo. A chave do mata-mata sai no fechamento da fase de grupos.</p>');
+  } else {
+    corpo = chaveDoTorneio(s);
+    if (s.repescagem !== undefined) {
+      corpo += '<h2 style="margin:18px 0 8px">Repescagem</h2>' + (s.repescagem
+        ? `${s.repescagem.campeao ? `<p class="aviso" style="margin-top:0">Campeão da repescagem: <b>${texto(s.times[s.repescagem.campeao].nome)}</b></p>` : ''}${chaveDoTorneio(s, s.repescagem)}`
+        : '<p class="aviso">Quem perder um duelo da primeira fase entra aqui. A chave sai no fechamento dessa fase.</p>');
+    }
+  }
+  const regras = REGRAS_DO_TORNEIO.filter(([campo]) => atual.restricoes?.[campo]).map(([campo, , frase]) => `<span class="etiqueta">${frase(atual.restricoes[campo])}</span>`).join(' ');
+  const totalFora = Object.values(s.irregulares).reduce((n, times) => n + Object.keys(times).length, 0);
+  const foraDasRegras = totalFora === 0 ? '' : `<details style="margin-bottom:10px"><summary class="aviso erro" style="cursor:pointer">${totalFora} escalaç${totalFora > 1 ? 'ões' : 'ão'} fora das regras do torneio: entra${totalFora > 1 ? 'm' : ''} com zero ponto na rodada</summary>${Object.entries(s.irregulares).map(([rodada, times]) => `<p class="aviso" style="margin:6px 0 0">Rodada ${rodada}: ${Object.entries(times).map(([id, motivos]) => `${texto(s.times[id]?.nome ?? id)} (${motivos.map((m) => IRREGULARIDADES[m] ?? m).join(', ')})`).join('; ')}.</p>`).join('')}</details>`;
+  $('torneio').innerHTML = `<p class="aviso" style="margin-top:0"><span class="etiqueta">${FORMATOS[s.formato]}${atual.returno ? ' · turno e returno' : ''}${atual.repescagem ? ' · com repescagem' : ''}</span> ${regras} ${atual.times.length} times · rodadas ${s.rodada_inicial} a ${s.rodada_final} · ${situacao} <button class="mini" data-copiar-torneio="${texto(atual.id)}" style="margin-left:8px" title="Copia um link que mostra este torneio a outra pessoa">Copiar link</button> <button class="mini" data-excluir-torneio="${texto(atual.id)}">Excluir</button></p>${foraDasRegras}${corpo}<p class="aviso">● marca os seus times. O sorteio sai de um código gravado na criação do torneio e pode ser refeito para conferência.</p>`;
+}
+
+async function novoTorneio() {
+  // Participantes possíveis nesta tela: os seus times e os times de teste.
+  const [meus, deTeste] = await Promise.all([api('GET', `/times?dono=${encodeURIComponent(dono)}`), dono === 'teste' ? { times: [] } : api('GET', '/times?dono=teste').catch(() => ({ times: [] }))]);
+  const candidatos = [...meus.times.map((t) => ({ ...t, meu: true })), ...deTeste.times];
+  $('torneio-nome').value = '';
+  $('torneio-rodada').value = estado.mercado.rodada_atual + (estado.mercado.status === 'aberto' ? 0 : 1);
+  $('torneio-times').innerHTML = candidatos.map((t) => `<label><input type="checkbox" value="${texto(t.time_id)}" checked> ${texto(t.nome)}${t.meu ? '' : ' <span class="etiqueta">teste</span>'}${t.escalacao ? '' : ' <span class="etiqueta" style="background:#fbe4e2;color:var(--alerta)">não escalado</span>'}</label>`).join('') || '<span class="aviso">Nenhum time disponível.</span>';
+  const marcados = () => [...$('torneio-times').querySelectorAll('input:checked')].map((i) => i.value);
+  const resumir = () => {
+    const formato = $('torneio-formato').value;
+    $('torneio-linha-returno').classList.toggle('oculto', formato !== 'pontos_corridos');
+    $('torneio-linha-grupos').classList.toggle('oculto', formato !== 'copa');
+    $('torneio-linha-repescagem').classList.toggle('oculto', formato !== 'mata_mata');
+    const n = marcados().length;
+    const rodadas = rodadasDoTorneio(formato, n, $('torneio-returno').checked, Math.max(1, Number($('torneio-grupos').value) || 1));
+    const inicio = Number($('torneio-rodada').value);
+    $('torneio-criar').disabled = typeof rodadas !== 'number';
+    $('torneio-resumo').textContent = typeof rodadas !== 'number' ? `${n} times marcados. ${rodadas}` : `${n} times: ${rodadas} rodada${rodadas > 1 ? 's' : ''}, da ${inicio} à ${inicio + rodadas - 1}. A inscrição fecha e o sorteio vale a partir do fechamento do mercado da rodada ${inicio}.`;
+  };
+  const dialogo = $('dialogo-torneio');
+  dialogo.oninput = resumir;
+  resumir();
+  dialogo.returnValue = 'cancelar';
+  dialogo.showModal();
+  await new Promise((fechou) => dialogo.addEventListener('close', fechou, { once: true }));
+  const nome = $('torneio-nome').value.trim();
+  if (dialogo.returnValue !== 'ok' || !nome) return;
+  const restricoes = Object.fromEntries(REGRAS_DO_TORNEIO.map(([campo, id]) => [campo, Number($(id).value)]).filter(([, valor]) => valor > 0));
+  const torneio = { ...(Object.keys(restricoes).length ? { restricoes } : {}), repescagem: $('torneio-formato').value === 'mata_mata' && $('torneio-repescagem').checked, id: crypto.randomUUID(), nome, formato: $('torneio-formato').value, times: marcados(), semente: crypto.randomUUID(), rodada_inicial: Number($('torneio-rodada').value), returno: $('torneio-formato').value === 'pontos_corridos' && $('torneio-returno').checked, ...($('torneio-formato').value === 'copa' ? { rodadas_de_grupos: Math.max(1, Number($('torneio-grupos').value) || 1) } : {}) };
+  guardarTorneios([...torneiosSalvos(), torneio]);
+  estado.torneio = torneio.id;
+  await desenharTorneios();
+}
+
+const DESENHO = { escalacao: redesenhar, parciais: desenharParciais, ranking: desenharRanking, torneios: desenharTorneios, partidas: desenharPartidas };
 function abrirAba(aba) {
   estado.aba = aba;
   for (const botao of $('abas').children) botao.classList.toggle('ativa', botao.dataset.aba === aba);
@@ -520,6 +750,18 @@ document.addEventListener('click', (evento) => {
   const d = evento.target.dataset;
   const e = estado.edicao;
   if (d.aba) return abrirAba(d.aba);
+  if (d.torneio) { estado.torneio = d.torneio; estado.rodadaDoTorneio = null; return desenharTorneios(); }
+  if (d.novoTorneio) return novoTorneio().catch((erro) => alert(explicar(erro)));
+  if (d.copiarTorneio) {
+    const t = torneiosSalvos().find((x) => x.id === d.copiarTorneio);
+    return navigator.clipboard.writeText(linkDoTorneio(t)).then(() => { evento.target.textContent = 'Link copiado'; }, () => prompt('Copie o link do torneio:', linkDoTorneio(t)));
+  }
+  if (d.excluirTorneio) {
+    if (!confirm('Excluir este torneio de teste? Ele só existe neste navegador.')) return;
+    guardarTorneios(torneiosSalvos().filter((t) => t.id !== d.excluirTorneio));
+    estado.torneio = null;
+    return desenharTorneios();
+  }
   if (d.abrirTime) {
     usarTime(estado.times.find((t) => t.time_id === d.abrirTime));
     localStorage.setItem('r10_time', estado.time.time_id);
@@ -574,6 +816,9 @@ for (const id of ['filtro-nome', 'filtro-clube', 'ordem', 'so-quem-cabe']) $(id)
 $('salvar').addEventListener('click', salvar);
 $('novo-time').addEventListener('click', () => criarTime().catch((erro) => alert(explicar(erro))));
 $('editar-time').addEventListener('click', () => editarTime().catch((erro) => alert(explicar(erro))));
+document.addEventListener('change', (evento) => {
+  if (evento.target.id === 'rodada-do-torneio') { estado.rodadaDoTorneio = Number(evento.target.value); desenharTorneios(); }
+});
 $('seletor-de-time').addEventListener('change', (evento) => {
   usarTime(estado.times.find((t) => t.time_id === evento.target.value));
   localStorage.setItem('r10_time', estado.time.time_id);
