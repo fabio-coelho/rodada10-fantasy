@@ -25,7 +25,9 @@ const { values: opcoes } = parseArgs({
 if (!opcoes.competicao) throw new Error('Informe --competicao.');
 
 const armazenamento = await ArmazenamentoMongo.conectar(process.env.MONGO_URL ?? 'mongodb://localhost:27017', opcoes.banco);
-const servidor = criarServidor(new Jogo(armazenamento, opcoes.competicao));
+const servidor = criarServidor(new Jogo(armazenamento, opcoes.competicao), {
+  paginaDeTeste: path.resolve(import.meta.dirname, '..', '..', 'web', 'index.html'),
+});
 servidor.listen(Number(opcoes.porta), '127.0.0.1', () => {
   console.log(`Motor no ar em http://127.0.0.1:${opcoes.porta} (banco ${opcoes.banco}, competição ${opcoes.competicao}).`);
 });

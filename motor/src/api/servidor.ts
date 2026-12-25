@@ -1,5 +1,7 @@
+import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import type { AtletaDoMercado, Time } from '../armazenamento/armazenamento.ts';
+import { ESQUEMAS } from '../regras/escalacao.ts';
 import type { Posicao } from '../regras/tipos.ts';
 import { ErroDeJogo, type CodigoDeErro, type Jogo } from '../servicos/jogo.ts';
 
@@ -14,6 +16,8 @@ import { ErroDeJogo, type CodigoDeErro, type Jogo } from '../servicos/jogo.ts';
  *   GET  /clubes
  *   GET  /partidas                     (rodada do mercado ou ?rodada=N)
  *   GET  /ranking                      (rodada em andamento ou última fechada, ou ?rodada=N)
+ *   GET  /esquemas
+ *   GET  /times?dono=X
  *   POST /times                        { dono, nome }
  *   GET  /times/:id
  *   PUT  /times/:id/escalacao          { esquema, titulares, capitao_id, reservas?, reserva_de_luxo_id? }
@@ -182,6 +186,10 @@ async function rotear(jogo: Jogo, metodo: string, url: URL, req: IncomingMessage
         },
       ];
     }
+    case 'GET /esquemas':
+      return [200, { esquemas: ESQUEMAS }];
+    case 'GET /times':
+      return [200, { times: (await jogo.timesDoDono(texto(url.searchParams.get('dono'), 'dono'))).map(timeDaApi) }];
     case 'POST /times': {
       const corpo = await corpoJson(req);
       return [201, timeDaApi(await jogo.criarTime(texto(corpo.dono, 'dono'), texto(corpo.nome, 'nome')))];
@@ -211,8 +219,15 @@ async function rotear(jogo: Jogo, metodo: string, url: URL, req: IncomingMessage
   }
 }
 
-export function criarServidor(jogo: Jogo): Server {
+export function criarServidor(jogo: Jogo, opcoes: { paginaDeTeste?: string } = {}): Server {
   return createServer(async (req, res) => {
+    // A tela de teste, se configurada, é servida na raiz. Lida do disco a cada pedido, para facilitar ajustes.
+    if (opcoes.paginaDeTeste && req.method === 'GET' && (req.url === '/' || req.url?.startsWith('/?'))) {
+      const pagina = await readFile(opcoes.paginaDeTeste).catch(() => null);
+      res.writeHead(pagina ? 200 : 404, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
+      res.end(pagina ?? 'Tela de teste não encontrada.');
+      return;
+    }
     let status = 500;
     let corpo: unknown = { erro: 'erro_interno' };
     try {

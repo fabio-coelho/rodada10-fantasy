@@ -1,0 +1,362 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rodada10 Fantasy: tela de teste</title>
+<style>
+  :root {
+    --fundo: #f4f5f2; --cartao: #fff; --borda: #dcdfd6; --texto: #1c211b; --suave: #667064;
+    --marca: #0b6b3a; --marca-clara: #e3f1e8; --alerta: #b3261e; --alta: #0b6b3a; --baixa: #b3261e;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.4 system-ui, "Segoe UI", sans-serif; background: var(--fundo); color: var(--texto); }
+  header { background: var(--marca); color: #fff; padding: 12px 20px; display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: center; }
+  header h1 { font-size: 18px; margin: 0; font-weight: 650; }
+  header .situacao { opacity: .9; }
+  header .time { margin-left: auto; display: flex; gap: 8px; align-items: center; }
+  header select, header button { font: inherit; padding: 4px 8px; border-radius: 6px; border: 0; }
+  nav { display: flex; gap: 4px; padding: 0 16px; background: var(--cartao); border-bottom: 1px solid var(--borda); }
+  nav button { font: inherit; background: none; border: 0; padding: 12px 14px; cursor: pointer; color: var(--suave); border-bottom: 3px solid transparent; }
+  nav button.ativa { color: var(--marca); border-bottom-color: var(--marca); font-weight: 600; }
+  main { padding: 16px; max-width: 1280px; margin: 0 auto; }
+  .colunas { display: grid; grid-template-columns: minmax(320px, 420px) 1fr; gap: 16px; align-items: start; }
+  @media (max-width: 860px) { .colunas { grid-template-columns: 1fr; } }
+  .cartao { background: var(--cartao); border: 1px solid var(--borda); border-radius: 10px; padding: 14px; }
+  .cartao h2 { font-size: 15px; margin: 0 0 10px; }
+  .resumo { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 12px; }
+  .resumo div { background: var(--fundo); border-radius: 8px; padding: 8px 10px; }
+  .resumo small { display: block; color: var(--suave); font-size: 12px; }
+  .resumo b { font-size: 17px; font-variant-numeric: tabular-nums; }
+  .negativo { color: var(--alerta); }
+  .grupo { margin-top: 10px; }
+  .grupo > small { color: var(--suave); text-transform: uppercase; letter-spacing: .04em; font-size: 11px; }
+  .vaga { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--borda); border-radius: 8px; margin-top: 4px; min-height: 38px; }
+  .vaga.vazia { border-style: dashed; color: var(--suave); cursor: pointer; }
+  .vaga.vazia:hover { background: var(--marca-clara); }
+  .vaga .nome { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .vaga .preco { font-variant-numeric: tabular-nums; color: var(--suave); }
+  .mini { font: inherit; font-size: 12px; border: 1px solid var(--borda); background: var(--cartao); border-radius: 6px; padding: 2px 7px; cursor: pointer; }
+  .mini.capitao { background: var(--marca); color: #fff; border-color: var(--marca); }
+  .acoes { display: flex; gap: 8px; align-items: center; margin-top: 14px; flex-wrap: wrap; }
+  .principal { font: inherit; font-weight: 600; background: var(--marca); color: #fff; border: 0; border-radius: 8px; padding: 9px 18px; cursor: pointer; }
+  .principal:disabled { background: #a9b3a6; cursor: not-allowed; }
+  .aviso { font-size: 13px; color: var(--suave); }
+  .aviso.erro { color: var(--alerta); }
+  .filtros { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+  .filtros input, .filtros select { font: inherit; padding: 6px 8px; border: 1px solid var(--borda); border-radius: 8px; background: var(--cartao); }
+  .chips { display: flex; gap: 4px; }
+  .chips button { font: inherit; font-size: 13px; padding: 5px 10px; border: 1px solid var(--borda); background: var(--cartao); border-radius: 999px; cursor: pointer; }
+  .chips button.ativa { background: var(--marca); border-color: var(--marca); color: #fff; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { padding: 7px 8px; text-align: left; border-bottom: 1px solid var(--borda); white-space: nowrap; }
+  th { font-size: 12px; color: var(--suave); font-weight: 600; position: sticky; top: 0; background: var(--cartao); }
+  td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+  tr.fora td { color: #a3aaa0; }
+  .rolagem { max-height: 70vh; overflow: auto; }
+  .alta { color: var(--alta); } .baixa { color: var(--baixa); }
+  .pos { font-size: 11px; font-weight: 700; color: var(--suave); width: 34px; display: inline-block; }
+  .escudo { width: 20px; height: 20px; object-fit: contain; vertical-align: middle; margin-right: 6px; }
+  .placar { font-weight: 700; font-variant-numeric: tabular-nums; text-align: center; }
+  .etiqueta { font-size: 11px; padding: 2px 7px; border-radius: 999px; background: var(--fundo); color: var(--suave); }
+  .scouts { color: var(--suave); font-size: 12px; }
+  .oculto { display: none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Rodada10 Fantasy <span class="etiqueta" style="background:#ffffff33;color:#fff">teste</span></h1>
+  <span class="situacao" id="situacao">carregando…</span>
+  <span class="time">
+    <select id="seletor-de-time" title="Seu time"></select>
+    <button id="novo-time">Novo time</button>
+  </span>
+</header>
+<nav id="abas">
+  <button data-aba="escalacao" class="ativa">Escalação</button>
+  <button data-aba="parciais">Pontuação</button>
+  <button data-aba="ranking">Ranking</button>
+  <button data-aba="partidas">Partidas</button>
+</nav>
+<main>
+  <section id="aba-escalacao" class="colunas">
+    <div class="cartao">
+      <h2>Seu time</h2>
+      <div class="resumo">
+        <div><small>Patrimônio</small><b id="patrimonio">–</b></div>
+        <div><small>Custo do time</small><b id="custo">–</b></div>
+        <div><small>Saldo</small><b id="saldo">–</b></div>
+      </div>
+      <label>Esquema <select id="esquema"></select></label>
+      <div id="vagas"></div>
+      <div class="acoes">
+        <button class="principal" id="salvar">Salvar escalação</button>
+        <span class="aviso" id="aviso"></span>
+      </div>
+    </div>
+    <div class="cartao">
+      <h2>Mercado</h2>
+      <div class="filtros">
+        <div class="chips" id="filtro-posicao"></div>
+        <select id="filtro-clube"><option value="">Todos os clubes</option></select>
+        <input id="filtro-nome" placeholder="Buscar atleta" size="14">
+        <select id="ordem">
+          <option value="media_num">Maior média</option>
+          <option value="preco_num">Maior preço</option>
+          <option value="variacao_num">Maior valorização</option>
+          <option value="pontos_num">Última pontuação</option>
+        </select>
+      </div>
+      <div class="rolagem">
+        <table>
+          <thead><tr><th>Atleta</th><th>Clube</th><th class="n">Preço</th><th class="n">Variação</th><th class="n">Média</th><th class="n">Última</th><th class="n">Jogos</th><th></th></tr></thead>
+          <tbody id="mercado"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <section id="aba-parciais" class="cartao oculto">
+    <h2 id="titulo-parciais">Pontuação</h2>
+    <div id="parciais"></div>
+  </section>
+  <section id="aba-ranking" class="cartao oculto">
+    <h2 id="titulo-ranking">Ranking</h2>
+    <table><thead><tr><th class="n">#</th><th>Time</th><th class="n">Pontos na rodada</th><th class="n">Total</th><th class="n">Patrimônio</th></tr></thead><tbody id="ranking"></tbody></table>
+  </section>
+  <section id="aba-partidas" class="cartao oculto">
+    <h2 id="titulo-partidas">Partidas</h2>
+    <table><tbody id="partidas"></tbody></table>
+  </section>
+</main>
+
+<script>
+const POSICOES = [[1, 'gol', 'Goleiro'], [2, 'lat', 'Laterais'], [3, 'zag', 'Zagueiros'], [4, 'mei', 'Meias'], [5, 'ata', 'Atacantes'], [6, 'tec', 'Técnico']];
+const SIGLA = { 1: 'GOL', 2: 'LAT', 3: 'ZAG', 4: 'MEI', 5: 'ATA', 6: 'TEC' };
+const $ = (id) => document.getElementById(id);
+const moeda = (n) => Number(n).toFixed(2).replace('.', ',');
+const texto = (t) => String(t ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+
+// Identificação provisória: um código aleatório guardado neste navegador. Não é login.
+// Com ?dono=X no endereço, mostra os times desse dono (usado para ver os times de teste).
+let dono = new URLSearchParams(location.search).get('dono') ?? localStorage.getItem('r10_dono');
+if (!dono) { dono = crypto.randomUUID(); localStorage.setItem('r10_dono', dono); }
+
+const estado = { mercado: null, atletas: [], porId: new Map(), clubes: {}, esquemas: {}, times: [], time: null,
+  edicao: { esquema: '4-4-2', titulares: [], capitao: null }, filtroPosicao: 0, aba: 'escalacao' };
+
+async function api(metodo, caminho, corpo) {
+  const resposta = await fetch(caminho, { method: metodo, headers: { 'content-type': 'application/json' }, body: corpo ? JSON.stringify(corpo) : undefined });
+  const json = await resposta.json();
+  if (!resposta.ok) throw Object.assign(new Error(json.erro ?? 'erro'), { detalhes: json.detalhes ?? [], status: resposta.status });
+  return json;
+}
+
+const MENSAGENS = {
+  vagas_do_esquema: 'o time não preenche as vagas do esquema', patrimonio_insuficiente: 'o custo passa do patrimônio',
+  capitao_fora_dos_titulares: 'escolha um capitão entre os titulares', tecnico_capitao: 'o técnico não pode ser capitão',
+  atleta_repetido: 'há atleta repetido', mercado_fechado: 'o mercado está fechado', atleta_inativo: 'há atleta que não está mais disponível',
+  temporada_nao_aberta: 'a temporada ainda não foi aberta',
+};
+const explicar = (erro) => (erro.detalhes?.length ? erro.detalhes : [erro.message]).map((c) => MENSAGENS[c] ?? c).join('; ');
+
+const clube = (id) => estado.clubes[id] ?? { nome: `Clube ${id}`, abreviacao: id, escudo: '' };
+const escudo = (id) => (clube(id).escudo ? `<img class="escudo" src="${texto(clube(id).escudo)}" alt="" loading="lazy">` : '');
+const custo = () => estado.edicao.titulares.reduce((soma, id) => soma + (estado.porId.get(id)?.preco_num ?? 0), 0);
+const vagasLivres = (posicaoId) => {
+  const chave = POSICOES.find((p) => p[0] === posicaoId)[1];
+  const usadas = estado.edicao.titulares.filter((id) => estado.porId.get(id)?.posicao_id === posicaoId).length;
+  return (estado.esquemas[estado.edicao.esquema]?.[chave] ?? 0) - usadas;
+};
+
+function desenharSituacao() {
+  const m = estado.mercado;
+  $('situacao').textContent = m ? `Rodada ${m.rodada_atual} · mercado ${m.status}` : 'temporada não aberta';
+  $('seletor-de-time').innerHTML = estado.times.map((t) => `<option value="${texto(t.time_id)}"${t.time_id === estado.time?.time_id ? ' selected' : ''}>${texto(t.nome)}</option>`).join('');
+}
+
+function desenharTime() {
+  const e = estado.edicao;
+  const patrimonio = estado.time?.patrimonio ?? 0;
+  const saldo = patrimonio - custo();
+  $('patrimonio').textContent = moeda(patrimonio);
+  $('custo').textContent = moeda(custo());
+  $('saldo').textContent = moeda(saldo);
+  $('saldo').className = saldo < -0.004 ? 'negativo' : '';
+  $('esquema').innerHTML = Object.keys(estado.esquemas).map((s) => `<option${s === e.esquema ? ' selected' : ''}>${s}</option>`).join('');
+  $('vagas').innerHTML = POSICOES.map(([posicaoId, chave, nome]) => {
+    const total = estado.esquemas[e.esquema]?.[chave] ?? 0;
+    if (!total) return '';
+    const escalados = e.titulares.filter((id) => estado.porId.get(id)?.posicao_id === posicaoId);
+    const linhas = Array.from({ length: total }, (_, i) => {
+      const a = estado.porId.get(escalados[i]);
+      if (!a) return `<div class="vaga vazia" data-filtrar="${posicaoId}">Escolher ${nome.toLowerCase().replace(/s$/, '').replace('laterai', 'lateral')}</div>`;
+      const capitao = posicaoId === 6 ? '' : `<button class="mini${e.capitao === a.atleta_id ? ' capitao' : ''}" data-capitao="${texto(a.atleta_id)}" title="Capitão: pontuação vezes 1,5">C</button>`;
+      return `<div class="vaga">${escudo(a.clube_id)}<span class="nome">${texto(a.apelido)}</span><span class="preco">${moeda(a.preco_num)}</span>${capitao}<button class="mini" data-tirar="${texto(a.atleta_id)}" title="Tirar do time">✕</button></div>`;
+    }).join('');
+    return `<div class="grupo"><small>${nome}</small>${linhas}</div>`;
+  }).join('');
+  const fechado = estado.mercado?.status !== 'aberto';
+  $('salvar').disabled = fechado || !estado.time;
+  if (fechado) avisar('Mercado fechado: a escalação volta a poder ser alterada quando a rodada fechar.');
+}
+
+function desenharMercado() {
+  const nome = $('filtro-nome').value.trim().toLowerCase();
+  const clubeId = $('filtro-clube').value;
+  const ordem = $('ordem').value;
+  const saldo = (estado.time?.patrimonio ?? 0) - custo();
+  const escalados = new Set(estado.edicao.titulares);
+  const lista = estado.atletas
+    .filter((a) => (!estado.filtroPosicao || a.posicao_id === estado.filtroPosicao) && (!clubeId || a.clube_id === clubeId) && (!nome || a.apelido.toLowerCase().includes(nome)))
+    .sort((a, b) => b[ordem] - a[ordem] || b.preco_num - a.preco_num)
+    .slice(0, 150);
+  $('mercado').innerHTML = lista.map((a) => {
+    const motivo = a.inativo ? 'fora do clube' : escalados.has(a.atleta_id) ? 'no time' : vagasLivres(a.posicao_id) <= 0 ? 'sem vaga' : a.preco_num > saldo + 0.004 ? 'sem saldo' : '';
+    const variacao = a.variacao_num ? `<span class="${a.variacao_num > 0 ? 'alta' : 'baixa'}">${a.variacao_num > 0 ? '+' : ''}${moeda(a.variacao_num)}</span>` : '–';
+    const botao = motivo ? `<span class="etiqueta">${motivo}</span>` : `<button class="mini" data-escalar="${texto(a.atleta_id)}">Escalar</button>`;
+    return `<tr class="${a.inativo ? 'fora' : ''}"><td><span class="pos">${SIGLA[a.posicao_id]}</span>${texto(a.apelido)}</td><td>${escudo(a.clube_id)}${texto(clube(a.clube_id).abreviacao)}</td><td class="n">${moeda(a.preco_num)}</td><td class="n">${variacao}</td><td class="n">${moeda(a.media_num)}</td><td class="n">${moeda(a.pontos_num)}</td><td class="n">${a.jogos_num}</td><td>${botao}</td></tr>`;
+  }).join('') || '<tr><td colspan="8" class="aviso">Nenhum atleta com esses filtros.</td></tr>';
+  $('filtro-posicao').innerHTML = [[0, 'Todos'], ...POSICOES.map(([id]) => [id, SIGLA[id]])].map(([id, rotulo]) => `<button data-posicao="${id}" class="${estado.filtroPosicao === id ? 'ativa' : ''}">${rotulo}</button>`).join('');
+}
+
+function avisar(mensagem, erro = false) { $('aviso').textContent = mensagem; $('aviso').className = `aviso${erro ? ' erro' : ''}`; }
+function redesenhar() { desenharSituacao(); desenharTime(); desenharMercado(); }
+
+function usarTime(time) {
+  estado.time = time;
+  const salva = time?.escalacao;
+  estado.edicao = salva
+    ? { esquema: salva.esquema, titulares: salva.titulares.filter((id) => estado.porId.has(id)), capitao: salva.capitao_id }
+    : { esquema: '4-4-2', titulares: [], capitao: null };
+  avisar('');
+}
+
+async function criarTime() {
+  const nome = prompt('Nome do seu time:');
+  if (!nome?.trim()) return;
+  const time = await api('POST', '/times', { dono, nome: nome.trim() });
+  estado.times.push(time);
+  usarTime(time);
+  redesenhar();
+}
+
+async function salvar() {
+  const e = estado.edicao;
+  try {
+    const time = await api('PUT', `/times/${encodeURIComponent(estado.time.time_id)}/escalacao`, { esquema: e.esquema, titulares: e.titulares, capitao_id: e.capitao ?? '' });
+    estado.times = estado.times.map((t) => (t.time_id === time.time_id ? time : t));
+    estado.time = time;
+    avisar('Escalação salva.');
+  } catch (erro) { avisar(`Não foi possível salvar: ${explicar(erro)}.`, true); }
+}
+
+// Rodada que tem pontuação para mostrar: a em andamento, ou a última fechada.
+const rodadaComPontos = () => (estado.mercado.status === 'fechado' ? estado.mercado.rodada_atual : estado.mercado.rodada_atual - 1);
+
+async function desenharParciais() {
+  const rodada = rodadaComPontos();
+  $('titulo-parciais').textContent = `Pontuação na rodada ${rodada}`;
+  if (!estado.time) { $('parciais').innerHTML = '<p class="aviso">Crie um time para começar.</p>'; return; }
+  try {
+    const [p, pontuados] = await Promise.all([api('GET', `/times/${encodeURIComponent(estado.time.time_id)}/rodadas/${rodada}`), api('GET', `/atletas/pontuados?rodada=${rodada}`)]);
+    const linhas = Object.entries(p.pontosPorAtleta)
+      .map(([id, pontos]) => ({ a: estado.porId.get(id), id, pontos, feito: pontuados.atletas[id] }))
+      .sort((x, y) => (x.a?.posicao_id ?? 9) - (y.a?.posicao_id ?? 9))
+      .map(({ a, id, pontos, feito }) => {
+        const scouts = Object.entries(feito?.scout ?? {}).map(([s, n]) => `${n}${s}`).join(' ');
+        return `<tr><td><span class="pos">${SIGLA[a?.posicao_id] ?? ''}</span>${texto(a?.apelido ?? id)}${id === estado.time.escalacao?.capitao_id && p.bonusDeCapitaoAplicado ? ' <span class="etiqueta">capitão ×1,5</span>' : ''}</td><td>${a ? escudo(a.clube_id) + texto(clube(a.clube_id).abreviacao) : ''}</td><td class="scouts">${feito?.entrou_em_campo ? texto(scouts) || 'jogou' : 'não jogou'}</td><td class="n"><b>${moeda(pontos)}</b></td></tr>`;
+      }).join('');
+    const trocas = p.substituicoes.map((s) => `${texto(estado.porId.get(s.entrouId)?.apelido ?? s.entrouId)} entrou no lugar de ${texto(estado.porId.get(s.saiuId)?.apelido ?? s.saiuId)}`).join('; ');
+    $('parciais').innerHTML = `<div class="resumo"><div><small>${p.definitiva ? 'Pontuação definitiva' : 'Parcial'}</small><b>${moeda(p.total)}</b></div></div>
+      <table><thead><tr><th>Atleta</th><th>Clube</th><th>Scouts</th><th class="n">Pontos</th></tr></thead><tbody>${linhas}</tbody></table>
+      ${trocas ? `<p class="aviso">Substituições: ${trocas}.</p>` : ''}`;
+  } catch (erro) {
+    $('parciais').innerHTML = `<p class="aviso">${erro.message === 'sem_escalacao_na_rodada' ? `Este time não estava escalado quando o mercado da rodada ${rodada} fechou.` : texto(explicar(erro))}</p>`;
+  }
+}
+
+async function desenharRanking() {
+  const r = await api('GET', '/ranking');
+  $('titulo-ranking').textContent = `Ranking, rodada ${r.rodada}${r.definitiva ? '' : ' (parcial)'}`;
+  $('ranking').innerHTML = r.times.map((t) => `<tr${t.time_id === estado.time?.time_id ? ' style="background:var(--marca-clara)"' : ''}><td class="n">${t.posicao}</td><td>${texto(t.nome)}</td><td class="n">${t.pontos_rodada === null ? '–' : moeda(t.pontos_rodada)}</td><td class="n"><b>${moeda(t.pontos_total)}</b></td><td class="n">${moeda(t.patrimonio)}</td></tr>`).join('') || '<tr><td colspan="5" class="aviso">Nenhum time ainda.</td></tr>';
+}
+
+async function desenharPartidas() {
+  const r = await api('GET', '/partidas');
+  $('titulo-partidas').textContent = `Partidas da rodada ${r.rodada}`;
+  const hora = (iso) => new Date(iso).toLocaleString('pt-BR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+  $('partidas').innerHTML = r.partidas.sort((a, b) => a.partida_data.localeCompare(b.partida_data)).map((p) => {
+    const placar = p.placar_oficial_mandante === null ? '×' : `${p.placar_oficial_mandante} × ${p.placar_oficial_visitante}`;
+    const situacao = !p.valida ? 'não conta para a rodada' : p.encerrada ? 'encerrada' : p.status === 'NS' ? '' : 'em andamento';
+    return `<tr><td class="aviso">${hora(p.partida_data)}</td><td style="text-align:right">${texto(clube(p.clube_casa_id).nome)} ${escudo(p.clube_casa_id)}</td><td class="placar">${placar}</td><td>${escudo(p.clube_visitante_id)}${texto(clube(p.clube_visitante_id).nome)}</td><td>${situacao ? `<span class="etiqueta">${situacao}</span>` : ''}</td></tr>`;
+  }).join('') || '<tr><td class="aviso">A tabela da rodada ainda não foi carregada.</td></tr>';
+}
+
+const DESENHO = { escalacao: redesenhar, parciais: desenharParciais, ranking: desenharRanking, partidas: desenharPartidas };
+function abrirAba(aba) {
+  estado.aba = aba;
+  for (const botao of $('abas').children) botao.classList.toggle('ativa', botao.dataset.aba === aba);
+  for (const nome of Object.keys(DESENHO)) $(`aba-${nome}`).classList.toggle('oculto', nome !== aba);
+  desenharSituacao();
+  DESENHO[aba]();
+}
+
+async function carregar() {
+  const [mercado, atletas, clubes, esquemas, times] = await Promise.all([
+    api('GET', '/mercado/status'), api('GET', '/atletas/mercado'), api('GET', '/clubes'), api('GET', '/esquemas'), api('GET', `/times?dono=${encodeURIComponent(dono)}`),
+  ]);
+  Object.assign(estado, { mercado, atletas: atletas.atletas, clubes: clubes.clubes, esquemas: esquemas.esquemas, times: times.times });
+  estado.porId = new Map(estado.atletas.map((a) => [a.atleta_id, a]));
+  $('filtro-clube').innerHTML = '<option value="">Todos os clubes</option>' + Object.values(estado.clubes).sort((a, b) => a.nome.localeCompare(b.nome)).map((c) => `<option value="${texto(c.id)}">${texto(c.nome)}</option>`).join('');
+  usarTime(estado.times.find((t) => t.time_id === localStorage.getItem('r10_time')) ?? estado.times[0] ?? null);
+}
+
+document.addEventListener('click', (evento) => {
+  const d = evento.target.dataset;
+  const e = estado.edicao;
+  if (d.aba) return abrirAba(d.aba);
+  if (d.posicao !== undefined) { estado.filtroPosicao = Number(d.posicao); return desenharMercado(); }
+  if (d.filtrar) { estado.filtroPosicao = Number(d.filtrar); return desenharMercado(); }
+  if (d.escalar) { e.titulares.push(d.escalar); avisar(''); return redesenhar(); }
+  if (d.tirar) { e.titulares = e.titulares.filter((id) => id !== d.tirar); if (e.capitao === d.tirar) e.capitao = null; return redesenhar(); }
+  if (d.capitao) { e.capitao = d.capitao; return redesenhar(); }
+});
+$('esquema').addEventListener('change', (evento) => {
+  const e = estado.edicao;
+  e.esquema = evento.target.value;
+  // Quem sobra em cada posição no esquema novo sai do time, do último escalado para o primeiro.
+  for (const [posicaoId, chave] of POSICOES) {
+    const daPosicao = e.titulares.filter((id) => estado.porId.get(id)?.posicao_id === posicaoId);
+    const fora = new Set(daPosicao.slice(estado.esquemas[e.esquema][chave]));
+    e.titulares = e.titulares.filter((id) => !fora.has(id));
+    if (fora.has(e.capitao)) e.capitao = null;
+  }
+  redesenhar();
+});
+for (const id of ['filtro-nome', 'filtro-clube', 'ordem']) $(id).addEventListener('input', desenharMercado);
+$('salvar').addEventListener('click', salvar);
+$('novo-time').addEventListener('click', () => criarTime().catch((erro) => alert(explicar(erro))));
+$('seletor-de-time').addEventListener('change', (evento) => {
+  usarTime(estado.times.find((t) => t.time_id === evento.target.value));
+  localStorage.setItem('r10_time', estado.time.time_id);
+  abrirAba(estado.aba);
+});
+
+carregar()
+  .then(async () => {
+    // O endereço pode abrir direto numa aba: /#ranking, /#parciais, /#partidas.
+    abrirAba(DESENHO[location.hash.slice(1)] ? location.hash.slice(1) : 'escalacao');
+    if (estado.times.length === 0) await criarTime();
+  })
+  .catch((erro) => { $('situacao').textContent = `Não foi possível carregar: ${explicar(erro)}`; });
+// Com a rodada em andamento, a aba aberta se atualiza sozinha a cada minuto.
+setInterval(async () => {
+  if (!estado.mercado) return;
+  estado.mercado = await api('GET', '/mercado/status').catch(() => estado.mercado);
+  desenharSituacao();
+  if (estado.aba !== 'escalacao') DESENHO[estado.aba]();
+}, 60_000);
+</script>
+</body>
+</html>

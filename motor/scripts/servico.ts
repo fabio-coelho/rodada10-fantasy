@@ -38,7 +38,7 @@ const jogo = new Jogo(armazenamento, opcoes.competicao);
 const fonte = fonteSportmonks(new ClienteSportmonks(process.env.SPORTMONKS_TOKEN ?? ''), opcoes.competicao.split(':')[1]);
 const agora = () => new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
 
-const servidor = criarServidor(jogo);
+const servidor = criarServidor(jogo, { paginaDeTeste: path.resolve(import.meta.dirname, '..', '..', 'web', 'index.html') });
 servidor.listen(Number(opcoes.porta), '127.0.0.1', () => {
   console.log(`${agora()}  API em http://127.0.0.1:${opcoes.porta} (banco ${opcoes.banco}, competição ${opcoes.competicao})`);
 });

@@ -164,6 +164,11 @@ export class Jogo {
     return time;
   }
 
+  /** Os times de um dono nesta competição. */
+  async timesDoDono(dono: string): Promise<Time[]> {
+    return (await this.#arm.times(this.competicao)).filter((time) => time.dono === dono);
+  }
+
   /** Salva a escalação do time. Só com o mercado aberto, e aos preços do momento. */
   async salvarEscalacao(timeId: string, pedido: EscalacaoSalva): Promise<Time> {
     const mercado = await this.mercado();

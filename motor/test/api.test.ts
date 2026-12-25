@@ -59,6 +59,9 @@ test('API: uma rodada inteira pelo HTTP', async () => {
   assert.equal(salva.status, 200);
   assert.equal(salva.json.escalacao.capitao_id, 'a10');
   assert.deepEqual((await chamar('GET', `/times/${id}`)).json, salva.json);
+  assert.deepEqual((await chamar('GET', '/times?dono=usuario-1')).json, { times: [salva.json] });
+  assert.deepEqual((await chamar('GET', '/times?dono=ninguem')).json, { times: [] });
+  assert.deepEqual((await chamar('GET', '/esquemas')).json.esquemas['4-4-2'], { gol: 1, lat: 2, zag: 2, mei: 4, ata: 2, tec: 1 });
 
   await jogo.fecharMercado();
   assert.equal((await chamar('GET', '/mercado/status')).json.status_mercado, 2);
