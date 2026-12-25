@@ -28,7 +28,9 @@ import { ErroDeJogo, type CodigoDeErro, type FormatoDeTorneio, type Jogo, type R
  *   GET  /esquemas
  *   GET  /times?dono=X
  *   POST /times                        { dono, nome, etiqueta? }   etiqueta: valorizacao | tiro_curto | regular
- *   PATCH /times/:id                   { nome?, etiqueta? }        etiqueta null tira a etiqueta
+ *   PATCH /times/:id                   { nome?, etiqueta?, limites? }   etiqueta null tira a etiqueta; limites são as regras
+ *                                      do torneio em que o time se inscreve (null tira): se o time já está escalado
+ *                                      fora delas, a resposta é 422 escalacao_invalida e nada muda
  *   GET  /times/:id
  *   PUT  /times/:id/escalacao          { esquema, titulares, capitao_id, reservas?, reserva_de_luxo_id? }
  *   GET  /times/:id/rodadas            rodadas em que o time esteve escalado, com a pontuação de cada uma

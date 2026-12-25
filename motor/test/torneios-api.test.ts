@@ -160,6 +160,10 @@ test('limites do torneio no time: a escalação que passa deles é recusada ao s
   // Limites folgados ou retirados: aceita.
   await chamar('PATCH', `/times/${time.time_id}`, { limites: { teto_de_custo: custo, maximo_por_clube: 12 } });
   assert.equal((await chamar('PUT', `/times/${time.time_id}/escalacao`, escalacao)).status, 200);
+  // Inscrição com o time já escalado: limite em que a escalação não cabe é recusado e o time fica como estava.
+  const inscricao = await chamar('PATCH', `/times/${time.time_id}`, { limites: { teto_de_custo: custo - 1, maximo_por_clube: 5 } });
+  assert.deepEqual([inscricao.status, inscricao.json.erro, inscricao.json.detalhes], [422, 'escalacao_invalida', ['teto_de_custo', 'maximo_por_clube']]);
+  assert.deepEqual((await chamar('GET', `/times/${time.time_id}`)).json.limites, { teto_de_custo: custo, maximo_por_clube: 12, preco_maximo_por_atleta: null });
   const semLimites = await chamar('PATCH', `/times/${time.time_id}`, { limites: null });
   assert.equal(semLimites.json.limites, null);
   assert.equal(semLimites.json.nome, 'Com teto');

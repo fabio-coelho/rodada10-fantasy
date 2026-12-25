@@ -341,9 +341,15 @@ export class Jogo {
     mudancas: { nome?: string; etiqueta?: EtiquetaDeTime | null; limites?: LimitesDeEscalacao | null },
   ): Promise<Time> {
     const time = await this.time(timeId);
-    // Os limites valem para as próximas vezes em que a escalação for salva; a que já está salva não é mexida.
     if (mudancas.limites === null || (mudancas.limites && Object.keys(mudancas.limites).length === 0)) delete time.limites;
-    else if (mudancas.limites !== undefined) time.limites = mudancas.limites;
+    else if (mudancas.limites !== undefined) {
+      // É a inscrição num torneio com regras: o time que já está escalado só entra se a escalação couber nelas.
+      if (time.escalacao) {
+        const fora = await this.#foraDosLimites(time.escalacao, mudancas.limites);
+        if (fora.length > 0) throw new ErroDeJogo('escalacao_invalida', fora);
+      }
+      time.limites = mudancas.limites;
+    }
     if (mudancas.nome !== undefined) time.nome = mudancas.nome;
     if (mudancas.etiqueta === null) delete time.etiqueta;
     else if (mudancas.etiqueta !== undefined) time.etiqueta = mudancas.etiqueta;
@@ -819,6 +825,18 @@ export class Jogo {
   }
 
   /** Troca os identificadores da escalação por posição e preço atuais do mercado. */
+  /** Confere a escalação salva com os limites, pelos preços de quando foi salva. */
+  async #foraDosLimites(salva: EscalacaoSalva, limites: LimitesDeEscalacao): Promise<Irregularidade[]> {
+    const ids = [...salva.titulares, ...(salva.reservas ?? [])];
+    const atletas = new Map((await this.#arm.atletasPorId(this.competicao, ids)).map((a) => [a.id, a]));
+    const daTabela = (id: string) => {
+      const atleta = atletas.get(id);
+      return { id, posicao: atleta?.posicao ?? ('mei' as Posicao), preco: salva.precos?.[id] ?? atleta?.preco ?? 0 };
+    };
+    const escalacao: Escalacao = { esquema: salva.esquema, titulares: salva.titulares.map(daTabela), capitaoId: salva.capitaoId, reservas: (salva.reservas ?? []).map(daTabela), reservaDeLuxoId: salva.reservaDeLuxoId };
+    return irregularidades(escalacao, limites, (id) => atletas.get(id)?.clubeId);
+  }
+
   async #resolver(pedido: EscalacaoSalva): Promise<Escalacao> {
     const reservas = pedido.reservas ?? [];
     const ids = [...new Set([...pedido.titulares, ...reservas])];
