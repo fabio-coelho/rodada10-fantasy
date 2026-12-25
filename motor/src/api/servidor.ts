@@ -25,6 +25,7 @@ import { ErroDeJogo, type CodigoDeErro, type Jogo } from '../servicos/jogo.ts';
  *   PATCH /times/:id                   { nome?, etiqueta? }        etiqueta null tira a etiqueta
  *   GET  /times/:id
  *   PUT  /times/:id/escalacao          { esquema, titulares, capitao_id, reservas?, reserva_de_luxo_id? }
+ *   GET  /times/:id/rodadas            rodadas em que o time esteve escalado, com a pontuação de cada uma
  *   GET  /times/:id/rodadas/:rodada
  *
  * Fechar mercado e fechar rodada não ficam na API: são tarefas agendadas.
@@ -240,6 +241,8 @@ async function rotear(jogo: Jogo, metodo: string, url: URL, req: IncomingMessage
       });
       return [200, timeDaApi(time)];
     }
+    case 'GET /times/:x/rodadas':
+      return [200, { time_id: partes[1], rodadas: await jogo.historicoDoTime(partes[1]) }];
     case 'GET /times/:x/rodadas/:x': {
       const rodada = Number(partes[3]);
       if (!Number.isInteger(rodada) || rodada < 1) throw new ErroHttp(400, 'campo_invalido: rodada');

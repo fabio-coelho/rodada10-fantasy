@@ -46,7 +46,8 @@ jobs:
             node motor/scripts/operar.ts --estado estado/liga-8.json || echo "passo $i falhou; segue no próximo"
             git add estado
             if ! git diff --cached --quiet; then
-              git commit -q -m "estado: $( (tail -n 1 estado/registro.log 2>/dev/null | cut -c 27-) || true)"
+              # Antes do primeiro jogo ainda não há registro: só mudam a tabela e os desfalques.
+              git commit -q -m "estado: $( (git diff --cached --quiet -- estado/registro.log && echo 'tabela e desfalques da rodada') || tail -n 1 estado/registro.log | cut -c 27-)"
               git push -q || echo "envio falhou; tenta de novo no próximo passo"
             fi
             sleep 300

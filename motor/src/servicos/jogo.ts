@@ -337,6 +337,20 @@ export class Jogo {
     return this.#arm.pontuacoes(this.competicao, rodada);
   }
 
+  /** As rodadas em que o time esteve escalado, da primeira à mais recente, com a pontuação de cada uma. */
+  async historicoDoTime(timeId: string): Promise<{ rodada: number; total: number; definitiva: boolean }[]> {
+    await this.time(timeId);
+    const mercado = await this.mercado();
+    const historico: { rodada: number; total: number; definitiva: boolean }[] = [];
+    for (let rodada = 1; rodada <= mercado.rodada; rodada++) {
+      const congelada = await this.#arm.escalacaoDaRodada(this.competicao, rodada, timeId);
+      if (!congelada) continue;
+      const pontuacao = await this.pontuacaoDoTime(timeId, rodada);
+      historico.push({ rodada, total: pontuacao.total, definitiva: pontuacao.definitiva });
+    }
+    return historico;
+  }
+
   /** A escalação com que o time entrou na rodada, congelada no fechamento do mercado. */
   async escalacaoDaRodada(timeId: string, rodada: number): Promise<EscalacaoDaRodada['escalacao']> {
     const congelada = await this.#arm.escalacaoDaRodada(this.competicao, rodada, timeId);

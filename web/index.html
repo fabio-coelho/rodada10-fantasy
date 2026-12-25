@@ -123,6 +123,7 @@
 
   <section id="aba-parciais" class="cartao oculto">
     <h2 id="titulo-parciais">Pontuação</h2>
+    <div class="chips" id="rodadas-do-time" style="margin-bottom:12px;flex-wrap:wrap"></div>
     <div id="parciais"></div>
   </section>
   <section id="aba-ranking" class="cartao oculto">
@@ -341,13 +342,20 @@ async function salvar() {
   } catch (erro) { avisar(`Não foi possível salvar: ${explicar(erro)}.`, true); }
 }
 
-// Rodada que tem pontuação para mostrar: a em andamento, ou a última fechada.
-const rodadaComPontos = () => (estado.mercado.status === 'fechado' ? estado.mercado.rodada_atual : estado.mercado.rodada_atual - 1);
 
 async function desenharParciais() {
-  const rodada = rodadaComPontos();
-  $('titulo-parciais').textContent = `Pontuação na rodada ${rodada}`;
   if (!estado.time) { $('parciais').innerHTML = '<p class="aviso">Crie um time para começar.</p>'; return; }
+  // Rodadas em que o time jogou, para escolher qual ver; sem escolha, a mais recente.
+  const historico = (await api('GET', `/times/${encodeURIComponent(estado.time.time_id)}/rodadas`).catch(() => ({ rodadas: [] }))).rodadas;
+  if (!historico.some((h) => h.rodada === estado.rodadaVista)) estado.rodadaVista = historico.at(-1)?.rodada ?? null;
+  $('rodadas-do-time').innerHTML = historico.map((h) => `<button data-rodada="${h.rodada}" class="${h.rodada === estado.rodadaVista ? 'ativa' : ''}" title="${h.definitiva ? 'definitiva' : 'parcial'}">R${h.rodada} · ${moeda(h.total)}</button>`).join('');
+  if (estado.rodadaVista === null) {
+    $('titulo-parciais').textContent = 'Pontuação';
+    $('parciais').innerHTML = '<p class="aviso">Este time ainda não disputou nenhuma rodada. A pontuação aparece aqui quando o mercado fechar com o time escalado.</p>';
+    return;
+  }
+  const rodada = estado.rodadaVista;
+  $('titulo-parciais').textContent = `Pontuação na rodada ${rodada}`;
   try {
     const [p, pontuados] = await Promise.all([api('GET', `/times/${encodeURIComponent(estado.time.time_id)}/rodadas/${rodada}`), api('GET', `/atletas/pontuados?rodada=${rodada}`)]);
     const linhas = Object.entries(p.pontosPorAtleta)
@@ -368,7 +376,9 @@ async function desenharParciais() {
 
 async function desenharRanking() {
   const r = await api('GET', `/ranking?dono=${encodeURIComponent(dono)}`);
-  $('titulo-ranking').textContent = `Meus times, rodada ${r.rodada}${r.definitiva ? '' : ' (parcial)'}`;
+  // Antes de a primeira rodada do jogo começar, ninguém tem pontos: o título não cita rodada.
+  const semRodada = r.times.every((t) => t.pontos_rodada === null);
+  $('titulo-ranking').textContent = semRodada ? 'Meus times' : `Meus times, rodada ${r.rodada}${r.definitiva ? '' : ' (parcial)'}`;
   $('ranking').innerHTML = r.times.map((t) => `<tr${t.time_id === estado.time?.time_id ? ' style="background:var(--marca-clara)"' : ''}><td class="n">${t.posicao}</td><td>${texto(t.nome)}</td><td>${t.etiqueta ? `<span class="etiqueta">${ETIQUETAS[t.etiqueta]}</span>` : ''}</td><td class="n">${t.pontos_rodada === null ? '–' : moeda(t.pontos_rodada)}</td><td class="n"><b>${moeda(t.pontos_total)}</b></td><td class="n">${moeda(t.patrimonio)}</td></tr>`).join('') || '<tr><td colspan="6" class="aviso">Nenhum time ainda.</td></tr>';
 }
 
@@ -406,6 +416,7 @@ document.addEventListener('click', (evento) => {
   const d = evento.target.dataset;
   const e = estado.edicao;
   if (d.aba) return abrirAba(d.aba);
+  if (d.rodada) { estado.rodadaVista = Number(d.rodada); return desenharParciais(); }
   if (d.posicao !== undefined) { estado.filtroPosicao = Number(d.posicao); return desenharMercado(); }
   if (d.filtrar) { estado.filtroPosicao = Number(d.filtrar); return desenharMercado(); }
   if (d.escalar) { e.titulares.push(d.escalar); avisar(''); return redesenhar(); }

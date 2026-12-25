@@ -100,6 +100,8 @@ test('API: uma rodada inteira pelo HTTP', async () => {
   assert.equal(final.json.total, 25);
   assert.equal(final.json.definitiva, true);
   assert.equal((await chamar('GET', '/atletas/pontuados?rodada=1')).json.definitiva, true);
+  assert.deepEqual((await chamar('GET', `/times/${id}/rodadas`)).json.rodadas, [{ rodada: 1, total: 25, definitiva: true }]);
+  assert.deepEqual((await chamar('GET', `/times/${etiquetado.json.time_id}/rodadas`)).json.rodadas, []);
 
   // Ranking: a rodada fechada entra no acumulado do time.
   const outro = await chamar('POST', '/times', { dono: 'usuario-2', nome: 'Sem escalação' });
