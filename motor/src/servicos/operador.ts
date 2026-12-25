@@ -23,6 +23,8 @@ export interface ResultadoDoPasso {
   partidasForaDaJanela: string[];
   /** Atletas que estrearam na rodada e entraram no mercado no fechamento. */
   atletasIncluidos: number;
+  /** Atletas do mercado que jogaram a rodada por outro clube e passaram a ser dele. */
+  atletasTransferidos: number;
   /** Técnicos que mudaram de situação no fechamento (saíram do clube ou voltaram). */
   tecnicosAlterados: number;
   /** Início da primeira partida da rodada. */
@@ -101,6 +103,7 @@ export async function passo(opcoes: {
     partidas: [],
     partidasForaDaJanela: todas.filter((p) => inicioDe(p) > limite).map((p) => String(p.name ?? p.id)),
     atletasIncluidos: 0,
+    atletasTransferidos: 0,
     tecnicosAlterados: 0,
     primeiraPartida: null,
     fechamentoApos: null,
@@ -144,6 +147,10 @@ export async function passo(opcoes: {
           return { id: a.id, nome: a.apelido, clubeId: a.clubeId, posicao: a.posicao, preco: precoDeEntrada(desempenho), ...desempenho };
         }),
     );
+    // Quem estava na partida por um clube diferente do que tem no mercado foi transferido.
+    const atletasTransferidos = await jogo.definirClubes(
+      new Map(pontuada.atletas.filter((a) => noMercado.has(a.id)).map((a) => [a.id, a.clubeId])),
+    );
     // Técnico do mercado cujo clube jogou a rodada com outro no banco deixou o clube.
     const tecnicosDaRodada = new Map<string, Set<string>>();
     for (const a of pontuada.atletas) {
@@ -155,7 +162,7 @@ export async function passo(opcoes: {
       if (a.posicao === 'tec' && doClube) situacoes.set(a.id, !doClube.has(a.id));
     }
     const tecnicosAlterados = await jogo.definirInativos(situacoes);
-    return { ...resultado, atletasIncluidos, tecnicosAlterados, acao: 'rodada_fechada' };
+    return { ...resultado, atletasIncluidos, atletasTransferidos, tecnicosAlterados, acao: 'rodada_fechada' };
   }
   return { ...resultado, acao: 'parciais' };
 }

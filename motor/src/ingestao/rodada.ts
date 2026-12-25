@@ -1,3 +1,4 @@
+import { traduzirMotivo } from './motivos.ts';
 import type { StatusDoAtleta } from '../armazenamento/armazenamento.ts';
 import type { ClienteSportmonks } from '../provedores/sportmonks-cliente.ts';
 import { converterPartida } from '../provedores/sportmonks.ts';
@@ -68,7 +69,7 @@ export function desfalquesDasPartidas(partidas: readonly any[]): Map<string, Sta
     const tipo = /suspens/i.test(motivo) || ficha.category === 'suspension' ? 'suspenso' : /eligib/i.test(motivo) ? 'indisponivel' : 'lesionado';
     desfalques.set(String(ficha.player_id ?? item.player_id), {
       tipo,
-      motivo,
+      motivo: traduzirMotivo(motivo),
       ate: ficha.end_date ? String(ficha.end_date) : null,
     });
   }

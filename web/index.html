@@ -61,12 +61,16 @@
   .etiqueta { font-size: 11px; padding: 2px 7px; border-radius: 999px; background: var(--fundo); color: var(--suave); }
   .scouts { color: var(--suave); font-size: 12px; }
   .oculto { display: none; }
-  .campo { position: relative; margin-top: 10px; padding: 18px 4px 14px; border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; gap: 14px;
-    background: repeating-linear-gradient(180deg, #2f8f5b 0 58px, #2a8554 58px 116px); box-shadow: inset 0 0 0 2px #ffffff99; }
-  /* Meio círculo do centro do campo, em cima, e a grande área, embaixo. */
-  .campo::before, .campo::after { content: ""; position: absolute; left: 50%; transform: translateX(-50%); border: 2px solid #ffffff66; pointer-events: none; }
-  .campo::before { top: -46px; width: 92px; height: 92px; border-radius: 50%; }
-  .campo::after { bottom: 0; width: 52%; height: 74px; border-bottom: 0; }
+  /* Campo inteiro: ataque junto ao gol de cima, goleiro no gol de baixo. */
+  .campo { position: relative; margin-top: 10px; padding: 26px 4px 16px; min-height: 560px; border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between;
+    background: repeating-linear-gradient(180deg, #2f8f5b 0 56px, #2a8554 56px 112px); box-shadow: inset 0 0 0 2px #ffffff99; }
+  .campo .marca { position: absolute; left: 50%; transform: translateX(-50%); border: 2px solid #ffffff66; pointer-events: none; }
+  .campo .meio { top: 50%; width: 100%; height: 0; border-width: 2px 0 0; }
+  .campo .circulo { top: 50%; width: 96px; height: 96px; border-radius: 50%; transform: translate(-50%, -50%); }
+  .campo .area { width: 54%; height: 82px; }
+  .campo .pequena { width: 24%; height: 30px; }
+  .campo .cima { top: 0; border-top: 0; }
+  .campo .baixo { bottom: 0; border-bottom: 0; }
   .linha { display: flex; justify-content: space-evenly; position: relative; z-index: 1; }
   .jogador { position: relative; width: 78px; text-align: center; font-size: 11.5px; color: #fff; }
   .jogador .disco { width: 40px; height: 40px; margin: 0 auto 3px; border-radius: 50%; background: #fff; display: grid; place-items: center; box-shadow: 0 1px 3px #0005; }
@@ -127,6 +131,13 @@
         <div class="chips" id="filtro-posicao"></div>
         <select id="filtro-clube"><option value="">Todos os clubes</option></select>
         <input id="filtro-nome" placeholder="Buscar atleta" size="14">
+        <select id="filtro-status" title="Situação do atleta para a rodada">
+          <option value="">Todas as situações</option>
+          <option value="ok">Sem desfalque</option>
+          <option value="lesionado">Lesionado</option>
+          <option value="suspenso">Suspenso</option>
+          <option value="indisponivel">Indisponível</option>
+        </select>
         <select id="ordem">
           <option value="media_num">Maior média</option>
           <option value="folga">Mais fácil de valorizar</option>
@@ -271,14 +282,17 @@ function desenharTime() {
     const caro = a.preco_num > teto + 0.004;
     return `<div class="jogador" title="${texto(a.apelido)}${caro ? ': mais caro que o titular mais barato da posição' : ''}"><div class="disco">${escudo(a.clube_id)}</div><button class="mini c${e.luxo === a.atleta_id ? ' capitao' : ''}" data-luxo="${texto(a.atleta_id)}" title="Reserva de luxo: entra no lugar do titular de menor pontuação da posição, se pontuar mais">L</button><button class="mini x" data-tirar="${texto(a.atleta_id)}" title="Tirar do banco">✕</button><span class="nome">${texto(a.apelido)}</span><span class="valor${caro ? ' negativo' : ''}">${SIGLA[posicaoId]} · ${moeda(a.preco_num)}</span></div>`;
   };
-  $('vagas').innerHTML = `<div class="campo">${linha(titularesDe(5))}${linha(titularesDe(4))}${linha(defesa)}${linha(titularesDe(1))}<div class="tecnico">${titularesDe(6).map(noCampo).join('')}</div></div>
+  $('vagas').innerHTML = `<div class="campo">${MARCAS_DO_CAMPO}${linha(titularesDe(5))}${linha(titularesDe(4))}${linha(defesa)}${linha(titularesDe(1))}<div class="tecnico">${titularesDe(6).map(noCampo).join('')}</div></div>
     <div class="grupo"><small>Banco de reservas (opcional, não custa patrimônio)</small><div class="banco">${POSICOES.map(noBanco).join('')}</div></div>`;
   const fechado = estado.mercado?.status !== 'aberto';
   $('salvar').disabled = fechado || !estado.time;
   if (fechado) avisar('Mercado fechado: a escalação volta a poder ser alterada quando a rodada fechar.');
 }
 
+const MARCAS_DO_CAMPO = ['meio', 'circulo', 'area cima', 'pequena cima', 'area baixo', 'pequena baixo'].map((m) => `<i class="marca ${m}"></i>`).join('');
+
 function desenharMercado() {
+  const situacao = $('filtro-status').value;
   const nome = $('filtro-nome').value.trim().toLowerCase();
   const clubeId = $('filtro-clube').value;
   const ordem = $('ordem').value;
@@ -290,7 +304,7 @@ function desenharMercado() {
     : !cabeNoBanco(a.posicao_id) ? 'sem vaga' : a.preco_num > tetoDoReserva(a.posicao_id) + 0.004 ? 'caro para o banco' : '';
   const soQuemCabe = $('so-quem-cabe').checked;
   const lista = estado.atletas
-    .filter((a) => (!estado.filtroPosicao || a.posicao_id === estado.filtroPosicao) && (!clubeId || a.clube_id === clubeId) && (!nome || a.apelido.toLowerCase().includes(nome)) && (!soQuemCabe || !motivoDe(a)))
+    .filter((a) => (!estado.filtroPosicao || a.posicao_id === estado.filtroPosicao) && (!clubeId || a.clube_id === clubeId) && (!nome || a.apelido.toLowerCase().includes(nome)) && (!situacao || (situacao === 'ok' ? !a.status : a.status === situacao)) && (!soQuemCabe || !motivoDe(a)))
     .sort((a, b) => chaveDeOrdem(b, ordem) - chaveDeOrdem(a, ordem) || b.preco_num - a.preco_num)
     .slice(0, 150);
   $('mercado').innerHTML = lista.map((a) => {
@@ -478,7 +492,7 @@ $('esquema').addEventListener('change', (evento) => {
   if (!e.reservas.includes(e.luxo)) e.luxo = null;
   redesenhar();
 });
-for (const id of ['filtro-nome', 'filtro-clube', 'ordem', 'so-quem-cabe']) $(id).addEventListener('input', desenharMercado);
+for (const id of ['filtro-nome', 'filtro-clube', 'filtro-status', 'ordem', 'so-quem-cabe']) $(id).addEventListener('input', desenharMercado);
 $('salvar').addEventListener('click', salvar);
 $('novo-time').addEventListener('click', () => criarTime().catch((erro) => alert(explicar(erro))));
 $('editar-time').addEventListener('click', () => editarTime().catch((erro) => alert(explicar(erro))));

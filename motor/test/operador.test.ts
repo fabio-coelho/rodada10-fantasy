@@ -38,7 +38,9 @@ test('operador: fecha o mercado, grava parciais e fecha a rodada, guardando tudo
     const daPartida = pontuarPartidas([encerrada]).atletas;
     // Um jogador que entrou em campo fica fora do mercado, como uma contratação recente.
     const estreante = daPartida.filter((a) => a.entrouEmCampo && a.posicao !== 'tec').sort((a, b) => a.pontuacao - b.pontuacao)[0];
-    await jogo.abrirTemporada(daPartida.filter((a) => a !== estreante).map((a) => ({ id: a.id, nome: a.apelido, clubeId: a.clubeId, posicao: a.posicao, preco: 5 })), 5);
+    // Outro está no mercado pelo clube anterior: jogou a rodada já pelo novo.
+    const transferido = daPartida.find((a) => a.entrouEmCampo && a.posicao !== 'tec' && a !== estreante)!;
+    await jogo.abrirTemporada(daPartida.filter((a) => a !== estreante).map((a) => ({ id: a.id, nome: a.apelido, clubeId: a === transferido ? 'clube-antigo' : a.clubeId, posicao: a.posicao, preco: 5 })), 5);
     const clubeDoDemitido = daPartida.find((a) => a.posicao === 'tec')!.clubeId;
     await jogo.incluirAtletas([{ id: 'tec-demitido', nome: 'Demitido', clubeId: clubeDoDemitido, posicao: 'tec', preco: 5 }]);
     const time = await jogo.criarTime('teste', 'Time');
@@ -64,7 +66,7 @@ test('operador: fecha o mercado, grava parciais e fecha a rodada, guardando tudo
     assert.equal(await armazenamento.gravar(), false); // nada mudou desde a última gravação
     // O desfalque que o provedor lista para a partida aparece no atleta.
     assert.deepEqual((await jogo.atletas()).filter((a) => a.status).map((a) => [a.id, a.status]), [
-      [lesionado.id, { tipo: 'lesionado', motivo: 'Knee Injury', ate: '2027-02-01' }],
+      [lesionado.id, { tipo: 'lesionado', motivo: 'Lesão no joelho', ate: '2027-02-01' }],
     ]);
 
     // O mercado fecha um minuto antes do início da primeira partida.
@@ -102,6 +104,11 @@ test('operador: fecha o mercado, grava parciais e fecha a rodada, guardando tudo
     const novo = (await jogo.atletas()).find((a) => a.id === estreante.id)!;
     assert.deepEqual([novo.jogos, novo.ultimaPontuacao, novo.rodadaAplicada], [1, estreante.pontuacao, 5]);
     assert.ok(novo.preco >= 1);
+
+    // Quem jogou por outro clube passa a ser dele, sem perder o histórico.
+    assert.equal(depois.atletasTransferidos, 1);
+    const mudou = (await jogo.atletas()).find((a) => a.id === transferido.id)!;
+    assert.deepEqual([mudou.clubeId, mudou.jogos], [transferido.clubeId, 1]);
 
     // O técnico que não comandou o clube na rodada fica inativo e não pode mais ser escalado.
     assert.equal(depois.tecnicosAlterados, 1);

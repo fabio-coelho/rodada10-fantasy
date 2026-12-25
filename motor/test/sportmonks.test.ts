@@ -91,3 +91,11 @@ test('desfalques: suspensão e falta de condição de jogo são reconhecidas pel
     ['3', 'indisponivel', null],
   ]);
 });
+
+test('motivo do desfalque sai em português, e o desconhecido passa como veio', async () => {
+  const { traduzirMotivo } = await import('../src/ingestao/motivos.ts');
+  assert.deepEqual(
+    ['Hamstring Injury', 'Thigh Problems', 'Knee Surgery', 'Cruciate Ligament Tear', 'Indirect Card Suspension', 'No Eligibility', 'Knock', 'Achilles tendon rupture', 'Something New'].map(traduzirMotivo),
+    ['Lesão no posterior da coxa', 'Problema na coxa', 'Cirurgia no joelho', 'Ruptura do ligamento cruzado', 'Suspenso por dois amarelos no mesmo jogo', 'Sem condição de jogo', 'Pancada', 'Ruptura do tendão de Aquiles', 'Something New'],
+  );
+});

@@ -136,6 +136,18 @@ export class Jogo {
     return mudaram.length;
   }
 
+  /**
+   * Troca o clube dos atletas indicados (id -> clube). Preço, média e histórico
+   * seguem com o atleta. Devolve quantos mudaram.
+   */
+  async definirClubes(clubes: ReadonlyMap<string, string>): Promise<number> {
+    const atletas = await this.#arm.atletasPorId(this.competicao, [...clubes.keys()]);
+    const mudaram = atletas.filter((a) => a.clubeId !== clubes.get(a.id));
+    for (const atleta of mudaram) atleta.clubeId = clubes.get(atleta.id)!;
+    await this.#arm.salvarAtletas(mudaram);
+    return mudaram.length;
+  }
+
   async mercado(): Promise<Mercado> {
     const mercado = await this.#arm.mercado(this.competicao);
     if (!mercado) throw new ErroDeJogo('temporada_nao_aberta');
