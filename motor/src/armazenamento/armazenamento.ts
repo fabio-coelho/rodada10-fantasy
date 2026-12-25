@@ -41,11 +41,19 @@ export interface EscalacaoSalva {
   reservaDeLuxoId?: string;
 }
 
+/**
+ * Etiqueta opcional que o dono dá ao time para se organizar: o que ele
+ * pretende com aquele time. É só um rótulo, não muda nenhuma regra.
+ */
+export const ETIQUETAS_DE_TIME = ['valorizacao', 'tiro_curto', 'regular'] as const;
+export type EtiquetaDeTime = (typeof ETIQUETAS_DE_TIME)[number];
+
 export interface Time {
   id: string;
   competicao: string;
   dono: string;
   nome: string;
+  etiqueta?: EtiquetaDeTime;
   /** Saldo mais o valor dos titulares escalados. Fica no mesmo documento da escalação. */
   patrimonio: number;
   escalacao: EscalacaoSalva | null;

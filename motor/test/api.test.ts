@@ -4,6 +4,7 @@ import { after, before, test } from 'node:test';
 import { criarServidor } from '../src/api/servidor.ts';
 import { ArmazenamentoEmMemoria } from '../src/armazenamento/memoria.ts';
 import type { Posicao } from '../src/regras/tipos.ts';
+import { minimoParaValorizar } from '../src/regras/valorizacao.ts';
 import { Jogo } from '../src/servicos/jogo.ts';
 
 // 4-4-2: 1 gol, 2 lat, 2 zag, 4 mei, 2 ata, 1 tec, a 5 moedas cada.
@@ -38,15 +39,28 @@ test('API: uma rodada inteira pelo HTTP', async () => {
   assert.deepEqual(status.json, { rodada_atual: 1, status_mercado: 1, status: 'aberto' });
 
   const mercado = await chamar('GET', '/atletas/mercado');
+  const minimo = minimoParaValorizar({ pontosDoJogoAnterior: 0, precoAntes: 5, jogosAntes: 0 });
+  assert.ok(minimo > 0);
   assert.equal(mercado.json.atletas.length, 12);
   assert.deepEqual(mercado.json.atletas.find((a: any) => a.atleta_id === 'a12'), {
     atleta_id: 'a12', apelido: 'Atleta 12', clube_id: 'c1', posicao_id: 6,
-    preco_num: 5, variacao_num: 0, media_num: 0, jogos_num: 0, pontos_num: 0, inativo: false,
+    preco_num: 5, variacao_num: 0, media_num: 0, jogos_num: 0, pontos_num: 0, minimo_para_valorizar: minimo, inativo: false,
   });
 
   const criado = await chamar('POST', '/times', { dono: 'usuario-1', nome: 'Time do Teste' });
   assert.equal(criado.status, 201);
   assert.equal(criado.json.patrimonio, 100);
+  assert.equal(criado.json.etiqueta, null);
+
+  // Etiqueta opcional do time: só um rótulo, que pode ser trocado ou tirado.
+  const etiquetado = await chamar('POST', '/times', { dono: 'usuario-3', nome: 'Para valorizar', etiqueta: 'valorizacao' });
+  assert.equal(etiquetado.json.etiqueta, 'valorizacao');
+  const trocado = await chamar('PATCH', `/times/${etiquetado.json.time_id}`, { nome: 'Tiro', etiqueta: 'tiro_curto' });
+  assert.deepEqual([trocado.json.nome, trocado.json.etiqueta], ['Tiro', 'tiro_curto']);
+  assert.equal((await chamar('PATCH', `/times/${etiquetado.json.time_id}`, { etiqueta: null })).json.etiqueta, null);
+  assert.equal((await chamar('GET', `/times/${etiquetado.json.time_id}`)).json.nome, 'Tiro');
+  assert.equal((await chamar('POST', '/times', { dono: 'usuario-3', nome: 'X', etiqueta: 'inventada' })).status, 400);
+  assert.equal((await chamar('PATCH', '/times/nao-existe', { nome: 'X' })).status, 404);
   const id = criado.json.time_id;
 
   // Escalação inválida: capitão é o técnico.
@@ -95,6 +109,7 @@ test('API: uma rodada inteira pelo HTTP', async () => {
   assert.deepEqual(ranking.json.times.map((t: any) => [t.posicao, t.time_id, t.pontos_rodada, t.pontos_total]), [
     [1, id, 25, 25],
     [2, outro.json.time_id, null, 0],
+    [3, etiquetado.json.time_id, null, 0],
   ]);
 
   // Ranking de um grupo: os inscritos de um torneio (por id) ou os times de um dono.

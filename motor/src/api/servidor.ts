@@ -1,8 +1,9 @@
 import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
-import type { AtletaDoMercado, Time } from '../armazenamento/armazenamento.ts';
+import { ETIQUETAS_DE_TIME, type AtletaDoMercado, type EtiquetaDeTime, type Time } from '../armazenamento/armazenamento.ts';
 import { ESQUEMAS } from '../regras/escalacao.ts';
 import type { Posicao } from '../regras/tipos.ts';
+import { minimoParaValorizar } from '../regras/valorizacao.ts';
 import { ErroDeJogo, type CodigoDeErro, type Jogo } from '../servicos/jogo.ts';
 
 /**
@@ -20,7 +21,8 @@ import { ErroDeJogo, type CodigoDeErro, type Jogo } from '../servicos/jogo.ts';
  *                                      (rodada em andamento ou última fechada, ou &rodada=N)
  *   GET  /esquemas
  *   GET  /times?dono=X
- *   POST /times                        { dono, nome }
+ *   POST /times                        { dono, nome, etiqueta? }   etiqueta: valorizacao | tiro_curto | regular
+ *   PATCH /times/:id                   { nome?, etiqueta? }        etiqueta null tira a etiqueta
  *   GET  /times/:id
  *   PUT  /times/:id/escalacao          { esquema, titulares, capitao_id, reservas?, reserva_de_luxo_id? }
  *   GET  /times/:id/rodadas/:rodada
@@ -61,6 +63,8 @@ const atletaDoMercado = (a: AtletaDoMercado) => ({
   media_num: a.media,
   jogos_num: a.jogos,
   pontos_num: a.ultimaPontuacao,
+  // Pontuação a partir da qual o atleta valoriza na próxima rodada que jogar.
+  minimo_para_valorizar: minimoParaValorizar({ pontosDoJogoAnterior: a.ultimaPontuacao, precoAntes: a.preco, jogosAntes: a.jogos }),
   inativo: a.inativo ?? false,
 });
 
@@ -68,6 +72,7 @@ const timeDaApi = (t: Time) => ({
   time_id: t.id,
   dono: t.dono,
   nome: t.nome,
+  etiqueta: t.etiqueta ?? null,
   patrimonio: t.patrimonio,
   escalacao: t.escalacao && {
     esquema: t.escalacao.esquema,
@@ -98,6 +103,10 @@ async function corpoJson(req: IncomingMessage): Promise<Record<string, unknown>>
 const texto = (valor: unknown, campo: string): string => {
   if (typeof valor !== 'string' || valor.trim() === '' || valor.length > 200) throw new ErroHttp(400, `campo_invalido: ${campo}`);
   return valor.trim();
+};
+const etiquetaValida = (valor: unknown): EtiquetaDeTime => {
+  if (!ETIQUETAS_DE_TIME.includes(valor as EtiquetaDeTime)) throw new ErroHttp(400, 'campo_invalido: etiqueta');
+  return valor as EtiquetaDeTime;
 };
 const listaDeIds = (valor: unknown, campo: string): string[] => {
   if (!Array.isArray(valor) || valor.length > 20) throw new ErroHttp(400, `campo_invalido: ${campo}`);
@@ -185,6 +194,7 @@ async function rotear(jogo: Jogo, metodo: string, url: URL, req: IncomingMessage
             posicao: i + 1,
             time_id: t.timeId,
             nome: t.nome,
+            etiqueta: t.etiqueta,
             dono: t.dono,
             pontos_rodada: t.pontosDaRodada,
             pontos_total: t.pontosTotais,
@@ -199,7 +209,20 @@ async function rotear(jogo: Jogo, metodo: string, url: URL, req: IncomingMessage
       return [200, { times: (await jogo.timesDoDono(texto(url.searchParams.get('dono'), 'dono'))).map(timeDaApi) }];
     case 'POST /times': {
       const corpo = await corpoJson(req);
-      return [201, timeDaApi(await jogo.criarTime(texto(corpo.dono, 'dono'), texto(corpo.nome, 'nome')))];
+      const etiqueta = corpo.etiqueta === undefined || corpo.etiqueta === null ? undefined : etiquetaValida(corpo.etiqueta);
+      return [201, timeDaApi(await jogo.criarTime(texto(corpo.dono, 'dono'), texto(corpo.nome, 'nome'), etiqueta))];
+    }
+    case 'PATCH /times/:x': {
+      const corpo = await corpoJson(req);
+      return [
+        200,
+        timeDaApi(
+          await jogo.alterarTime(partes[1], {
+            ...(corpo.nome !== undefined ? { nome: texto(corpo.nome, 'nome') } : {}),
+            ...(corpo.etiqueta !== undefined ? { etiqueta: corpo.etiqueta === null ? null : etiquetaValida(corpo.etiqueta) } : {}),
+          }),
+        ),
+      ];
     }
     case 'GET /times/:x':
       return [200, timeDaApi(await jogo.time(partes[1]))];

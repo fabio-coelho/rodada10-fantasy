@@ -69,6 +69,7 @@
   <span class="situacao" id="situacao">carregando…</span>
   <span class="time">
     <select id="seletor-de-time" title="Seu time"></select>
+    <button id="editar-time" title="Trocar nome ou etiqueta">Editar</button>
     <button id="novo-time">Novo time</button>
   </span>
 </header>
@@ -96,12 +97,15 @@
     </div>
     <div class="cartao">
       <h2>Mercado</h2>
+      <p class="aviso" id="dica-da-etiqueta" style="margin:-4px 0 10px"></p>
       <div class="filtros">
         <div class="chips" id="filtro-posicao"></div>
         <select id="filtro-clube"><option value="">Todos os clubes</option></select>
         <input id="filtro-nome" placeholder="Buscar atleta" size="14">
         <select id="ordem">
           <option value="media_num">Maior média</option>
+          <option value="folga">Mais fácil de valorizar</option>
+          <option value="custo">Custo-benefício</option>
           <option value="preco_num">Maior preço</option>
           <option value="variacao_num">Maior valorização</option>
           <option value="pontos_num">Última pontuação</option>
@@ -110,7 +114,7 @@
       </div>
       <div class="rolagem">
         <table>
-          <thead><tr><th>Atleta</th><th>Clube</th><th class="n">Preço</th><th class="n">Variação</th><th class="n">Média</th><th class="n">Última</th><th class="n">Jogos</th><th></th></tr></thead>
+          <thead><tr><th>Atleta</th><th>Clube</th><th class="n">Preço</th><th class="n">Variação</th><th class="n">Média</th><th class="n">Última</th><th class="n" title="Pontuação a partir da qual o atleta valoriza na próxima rodada">Mín. p/ valorizar</th><th class="n">Jogos</th><th></th></tr></thead>
           <tbody id="mercado"></tbody>
         </table>
       </div>
@@ -124,7 +128,7 @@
   <section id="aba-ranking" class="cartao oculto">
     <h2 id="titulo-ranking">Meus times</h2>
     <p class="aviso">Comparação entre os seus times. O ranking de cada torneio fica no próprio torneio, com os times inscritos nele.</p>
-    <table><thead><tr><th class="n">#</th><th>Time</th><th class="n">Pontos na rodada</th><th class="n">Total</th><th class="n">Patrimônio</th></tr></thead><tbody id="ranking"></tbody></table>
+    <table><thead><tr><th class="n">#</th><th>Time</th><th>Etiqueta</th><th class="n">Pontos na rodada</th><th class="n">Total</th><th class="n">Patrimônio</th></tr></thead><tbody id="ranking"></tbody></table>
   </section>
   <section id="aba-partidas" class="cartao oculto">
     <h2 id="titulo-partidas">Partidas</h2>
@@ -132,7 +136,24 @@
   </section>
 </main>
 
+<dialog id="dialogo-time" style="border:1px solid var(--borda);border-radius:10px;padding:18px;min-width:300px">
+  <form method="dialog" style="display:grid;gap:12px">
+    <b id="dialogo-titulo">Novo time</b>
+    <label>Nome<br><input id="dialogo-nome" required maxlength="40" style="font:inherit;padding:6px 8px;width:100%;border:1px solid var(--borda);border-radius:8px"></label>
+    <label>Etiqueta (opcional)<br>
+      <select id="dialogo-etiqueta" style="font:inherit;padding:6px 8px;width:100%;border:1px solid var(--borda);border-radius:8px">
+        <option value="">Sem etiqueta</option>
+        <option value="valorizacao">Valorização</option>
+        <option value="tiro_curto">Tiro curto</option>
+        <option value="regular">Regular</option>
+      </select>
+    </label>
+    <span class="aviso">A etiqueta diz qual é a estratégia do time, e a tela de escalação se ajusta a ela. Não muda as regras nem a pontuação.</span>
+    <div class="acoes" style="margin:0;justify-content:flex-end"><button class="mini" value="cancelar" formnovalidate>Cancelar</button><button class="principal" value="ok">Salvar</button></div>
+  </form>
+</dialog>
 <script>
+const ETIQUETAS = { valorizacao: 'Valorização', tiro_curto: 'Tiro curto', regular: 'Regular' };
 const POSICOES = [[1, 'gol', 'Goleiro'], [2, 'lat', 'Laterais'], [3, 'zag', 'Zagueiros'], [4, 'mei', 'Meias'], [5, 'ata', 'Atacantes'], [6, 'tec', 'Técnico']];
 const SIGLA = { 1: 'GOL', 2: 'LAT', 3: 'ZAG', 4: 'MEI', 5: 'ATA', 6: 'TEC' };
 const $ = (id) => document.getElementById(id);
@@ -186,7 +207,8 @@ const cabeNoBanco = (posicaoId) => {
 function desenharSituacao() {
   const m = estado.mercado;
   $('situacao').textContent = m ? `Rodada ${m.rodada_atual} · mercado ${m.status}` : 'temporada não aberta';
-  $('seletor-de-time').innerHTML = estado.times.map((t) => `<option value="${texto(t.time_id)}"${t.time_id === estado.time?.time_id ? ' selected' : ''}>${texto(t.nome)}</option>`).join('');
+  $('seletor-de-time').innerHTML = estado.times.map((t) => `<option value="${texto(t.time_id)}"${t.time_id === estado.time?.time_id ? ' selected' : ''}>${texto(t.nome)}${t.etiqueta ? ` · ${ETIQUETAS[t.etiqueta]}` : ''}</option>`).join('');
+  $('editar-time').classList.toggle('oculto', !estado.time);
 }
 
 function desenharTime() {
@@ -234,17 +256,26 @@ function desenharMercado() {
   const soQuemCabe = $('so-quem-cabe').checked;
   const lista = estado.atletas
     .filter((a) => (!estado.filtroPosicao || a.posicao_id === estado.filtroPosicao) && (!clubeId || a.clube_id === clubeId) && (!nome || a.apelido.toLowerCase().includes(nome)) && (!soQuemCabe || !motivoDe(a)))
-    .sort((a, b) => b[ordem] - a[ordem] || b.preco_num - a.preco_num)
+    .sort((a, b) => chaveDeOrdem(b, ordem) - chaveDeOrdem(a, ordem) || b.preco_num - a.preco_num)
     .slice(0, 150);
   $('mercado').innerHTML = lista.map((a) => {
     const titular = vagasLivres(a.posicao_id) > 0;
     const motivo = motivoDe(a);
     const variacao = a.variacao_num ? `<span class="${a.variacao_num > 0 ? 'alta' : 'baixa'}">${a.variacao_num > 0 ? '+' : ''}${moeda(a.variacao_num)}</span>` : '–';
     const botao = motivo ? `<span class="etiqueta">${motivo}</span>` : titular ? `<button class="mini" data-escalar="${texto(a.atleta_id)}">Escalar</button>` : `<button class="mini" data-reservar="${texto(a.atleta_id)}">Banco</button>`;
-    return `<tr class="${a.inativo ? 'fora' : ''}"><td><span class="pos">${SIGLA[a.posicao_id]}</span>${texto(a.apelido)}</td><td>${escudo(a.clube_id)}${texto(clube(a.clube_id).abreviacao)}</td><td class="n">${moeda(a.preco_num)}</td><td class="n">${variacao}</td><td class="n">${moeda(a.media_num)}</td><td class="n">${moeda(a.pontos_num)}</td><td class="n">${a.jogos_num}</td><td>${botao}</td></tr>`;
-  }).join('') || `<tr><td colspan="8" class="aviso">${soQuemCabe ? 'Nenhum atleta cabe no time com esses filtros. Desmarque "Só quem cabe no time" para ver todos.' : 'Nenhum atleta com esses filtros.'}</td></tr>`;
+    return `<tr class="${a.inativo ? 'fora' : ''}"><td><span class="pos">${SIGLA[a.posicao_id]}</span>${texto(a.apelido)}</td><td>${escudo(a.clube_id)}${texto(clube(a.clube_id).abreviacao)}</td><td class="n">${moeda(a.preco_num)}</td><td class="n">${variacao}</td><td class="n">${moeda(a.media_num)}</td><td class="n">${moeda(a.pontos_num)}</td><td class="n">${moeda(a.minimo_para_valorizar)}</td><td class="n">${a.jogos_num}</td><td>${botao}</td></tr>`;
+  }).join('') || `<tr><td colspan="9" class="aviso">${soQuemCabe ? 'Nenhum atleta cabe no time com esses filtros. Desmarque "Só quem cabe no time" para ver todos.' : 'Nenhum atleta com esses filtros.'}</td></tr>`;
   $('filtro-posicao').innerHTML = [[0, 'Todos'], ...POSICOES.map(([id]) => [id, SIGLA[id]])].map(([id, rotulo]) => `<button data-posicao="${id}" class="${estado.filtroPosicao === id ? 'ativa' : ''}">${rotulo}</button>`).join('');
 }
+
+// Ordenações calculadas: folga = quanto a média passa do mínimo para valorizar; custo = média por moeda.
+const chaveDeOrdem = (a, ordem) => ordem === 'folga' ? a.media_num - a.minimo_para_valorizar : ordem === 'custo' ? (a.jogos_num >= 3 ? a.media_num / a.preco_num : -1) : a[ordem];
+// O que a tela faz por cada etiqueta de time: a ordenação com que o mercado abre e uma dica.
+const AJUDA_DA_ETIQUETA = {
+  valorizacao: ['folga', 'Time de valorização: o mercado abre pelos atletas cuja média mais passa do mínimo para valorizar.'],
+  tiro_curto: ['media_num', 'Time de tiro curto: o mercado abre pelos atletas de maior média, para pontuar já nesta rodada.'],
+  regular: ['custo', 'Time regular: o mercado abre pelo custo-benefício (média por moeda, entre quem tem 3 jogos ou mais), para pontuar sem travar o patrimônio.'],
+};
 
 function avisar(mensagem, erro = false) { $('aviso').textContent = mensagem; $('aviso').className = `aviso${erro ? ' erro' : ''}`; }
 function redesenhar() { desenharSituacao(); desenharTime(); desenharMercado(); }
@@ -255,16 +286,47 @@ function usarTime(time) {
   estado.edicao = salva
     ? { esquema: salva.esquema, titulares: salva.titulares.filter((id) => estado.porId.has(id)), reservas: (salva.reservas ?? []).filter((id) => estado.porId.has(id)), luxo: salva.reserva_de_luxo_id ?? null, capitao: salva.capitao_id }
     : { esquema: '4-4-2', titulares: [], reservas: [], luxo: null, capitao: null };
+  const [ordem, dica] = AJUDA_DA_ETIQUETA[time?.etiqueta] ?? ['media_num', ''];
+  $('ordem').value = ordem;
+  $('dica-da-etiqueta').textContent = dica;
   avisar('');
 }
 
+// Abre o diálogo de nome e etiqueta; devolve o que foi preenchido, ou null se cancelou.
+function pedirDadosDoTime(titulo, atual) {
+  $('dialogo-titulo').textContent = titulo;
+  $('dialogo-nome').value = atual?.nome ?? '';
+  $('dialogo-etiqueta').value = atual?.etiqueta ?? '';
+  const dialogo = $('dialogo-time');
+  dialogo.returnValue = 'cancelar';
+  dialogo.showModal();
+  return new Promise((resolver) => dialogo.addEventListener('close', () => {
+    const nome = $('dialogo-nome').value.trim();
+    resolver(dialogo.returnValue === 'ok' && nome ? { nome, etiqueta: $('dialogo-etiqueta').value || null } : null);
+  }, { once: true }));
+}
+
 async function criarTime() {
-  const nome = prompt('Nome do seu time:');
-  if (!nome?.trim()) return;
-  const time = await api('POST', '/times', { dono, nome: nome.trim() });
+  const dados = await pedirDadosDoTime('Novo time');
+  if (!dados) return;
+  const time = await api('POST', '/times', { dono, ...dados });
   estado.times.push(time);
   usarTime(time);
-  redesenhar();
+  localStorage.setItem('r10_time', time.time_id);
+  abrirAba(estado.aba);
+}
+
+async function editarTime() {
+  const dados = await pedirDadosDoTime('Editar time', estado.time);
+  if (!dados) return;
+  const time = await api('PATCH', `/times/${encodeURIComponent(estado.time.time_id)}`, dados);
+  estado.times = estado.times.map((t) => (t.time_id === time.time_id ? time : t));
+  estado.time = time;
+  // A etiqueta pode ter mudado: o mercado passa a abrir pela ordenação dela, sem mexer na escalação em edição.
+  const [ordem, dica] = AJUDA_DA_ETIQUETA[time.etiqueta] ?? ['media_num', ''];
+  $('ordem').value = ordem;
+  $('dica-da-etiqueta').textContent = dica;
+  abrirAba(estado.aba);
 }
 
 async function salvar() {
@@ -305,7 +367,7 @@ async function desenharParciais() {
 async function desenharRanking() {
   const r = await api('GET', `/ranking?dono=${encodeURIComponent(dono)}`);
   $('titulo-ranking').textContent = `Meus times, rodada ${r.rodada}${r.definitiva ? '' : ' (parcial)'}`;
-  $('ranking').innerHTML = r.times.map((t) => `<tr${t.time_id === estado.time?.time_id ? ' style="background:var(--marca-clara)"' : ''}><td class="n">${t.posicao}</td><td>${texto(t.nome)}</td><td class="n">${t.pontos_rodada === null ? '–' : moeda(t.pontos_rodada)}</td><td class="n"><b>${moeda(t.pontos_total)}</b></td><td class="n">${moeda(t.patrimonio)}</td></tr>`).join('') || '<tr><td colspan="5" class="aviso">Nenhum time ainda.</td></tr>';
+  $('ranking').innerHTML = r.times.map((t) => `<tr${t.time_id === estado.time?.time_id ? ' style="background:var(--marca-clara)"' : ''}><td class="n">${t.posicao}</td><td>${texto(t.nome)}</td><td>${t.etiqueta ? `<span class="etiqueta">${ETIQUETAS[t.etiqueta]}</span>` : ''}</td><td class="n">${t.pontos_rodada === null ? '–' : moeda(t.pontos_rodada)}</td><td class="n"><b>${moeda(t.pontos_total)}</b></td><td class="n">${moeda(t.patrimonio)}</td></tr>`).join('') || '<tr><td colspan="6" class="aviso">Nenhum time ainda.</td></tr>';
 }
 
 async function desenharPartidas() {
@@ -374,6 +436,7 @@ $('esquema').addEventListener('change', (evento) => {
 for (const id of ['filtro-nome', 'filtro-clube', 'ordem', 'so-quem-cabe']) $(id).addEventListener('input', desenharMercado);
 $('salvar').addEventListener('click', salvar);
 $('novo-time').addEventListener('click', () => criarTime().catch((erro) => alert(explicar(erro))));
+$('editar-time').addEventListener('click', () => editarTime().catch((erro) => alert(explicar(erro))));
 $('seletor-de-time').addEventListener('change', (evento) => {
   usarTime(estado.times.find((t) => t.time_id === evento.target.value));
   localStorage.setItem('r10_time', estado.time.time_id);

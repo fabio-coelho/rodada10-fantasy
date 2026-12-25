@@ -5,6 +5,7 @@ import type {
   Clube,
   EscalacaoDaRodada,
   EscalacaoSalva,
+  EtiquetaDeTime,
   Mercado,
   PartidaSalva,
   PontuacaoDoAtleta,
@@ -57,6 +58,7 @@ export interface AtletaComPontuacao extends PontuacaoDoAtleta {
 export interface LinhaDoRanking {
   timeId: string;
   nome: string;
+  etiqueta: EtiquetaDeTime | null;
   dono: string;
   patrimonio: number;
   /** Pontos na rodada consultada; null se o time não estava escalado nela. */
@@ -143,13 +145,14 @@ export class Jogo {
     return this.#arm.atletas(this.competicao);
   }
 
-  async criarTime(dono: string, nome: string): Promise<Time> {
+  async criarTime(dono: string, nome: string, etiqueta?: EtiquetaDeTime): Promise<Time> {
     const mercado = await this.mercado();
     const time: Time = {
       id: randomUUID(),
       competicao: this.competicao,
       dono,
       nome,
+      ...(etiqueta ? { etiqueta } : {}),
       patrimonio: PATRIMONIO_INICIAL,
       escalacao: null,
       rodadaAplicada: mercado.rodada - 1,
@@ -161,6 +164,16 @@ export class Jogo {
   async time(timeId: string): Promise<Time> {
     const time = await this.#arm.time(timeId);
     if (!time || time.competicao !== this.competicao) throw new ErroDeJogo('time_inexistente');
+    return time;
+  }
+
+  /** Troca o nome ou a etiqueta do time; etiqueta null tira a etiqueta. Vale com o mercado aberto ou fechado. */
+  async alterarTime(timeId: string, mudancas: { nome?: string; etiqueta?: EtiquetaDeTime | null }): Promise<Time> {
+    const time = await this.time(timeId);
+    if (mudancas.nome !== undefined) time.nome = mudancas.nome;
+    if (mudancas.etiqueta === null) delete time.etiqueta;
+    else if (mudancas.etiqueta !== undefined) time.etiqueta = mudancas.etiqueta;
+    await this.#arm.salvarTime(time);
     return time;
   }
 
@@ -290,6 +303,7 @@ export class Jogo {
       return {
         timeId: time.id,
         nome: time.nome,
+        etiqueta: time.etiqueta ?? null,
         dono: time.dono,
         patrimonio: time.patrimonio,
         pontosDaRodada,
