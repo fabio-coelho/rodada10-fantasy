@@ -106,6 +106,7 @@
           <option value="variacao_num">Maior valorização</option>
           <option value="pontos_num">Última pontuação</option>
         </select>
+        <label class="aviso" style="display:flex;align-items:center;gap:6px" title="Mostra só quem tem vaga e cabe no saldo; no banco, só quem custa até o preço do titular mais barato da posição"><input type="checkbox" id="so-quem-cabe" checked> Só quem cabe no time</label>
       </div>
       <div class="rolagem">
         <table>
@@ -156,7 +157,7 @@ const MENSAGENS = {
   vagas_do_esquema: 'o time não preenche as vagas do esquema', patrimonio_insuficiente: 'o custo passa do patrimônio',
   capitao_fora_dos_titulares: 'escolha um capitão entre os titulares', tecnico_capitao: 'o técnico não pode ser capitão',
   atleta_repetido: 'há atleta repetido', reserva_sem_vaga_no_esquema: 'há reserva de posição que o esquema não usa',
-  mais_de_um_reserva_na_posicao: 'só cabe um reserva por posição', reserva_de_luxo_fora_do_banco: 'o reserva de luxo precisa estar no banco', mercado_fechado: 'o mercado está fechado', atleta_inativo: 'há atleta que não está mais disponível',
+  mais_de_um_reserva_na_posicao: 'só cabe um reserva por posição', reserva_mais_caro_que_titular: 'há reserva mais caro que o titular mais barato da posição', reserva_de_luxo_fora_do_banco: 'o reserva de luxo precisa estar no banco', mercado_fechado: 'o mercado está fechado', atleta_inativo: 'há atleta que não está mais disponível',
   temporada_nao_aberta: 'a temporada ainda não foi aberta',
 };
 const explicar = (erro) => (erro.detalhes?.length ? erro.detalhes : [erro.message]).map((c) => MENSAGENS[c] ?? c).join('; ');
@@ -168,6 +169,11 @@ const vagasLivres = (posicaoId) => {
   const chave = POSICOES.find((p) => p[0] === posicaoId)[1];
   const usadas = estado.edicao.titulares.filter((id) => estado.porId.get(id)?.posicao_id === posicaoId).length;
   return (estado.esquemas[estado.edicao.esquema]?.[chave] ?? 0) - usadas;
+};
+// Teto de preço do reserva: o titular mais barato da posição.
+const tetoDoReserva = (posicaoId) => {
+  const precos = estado.edicao.titulares.map((id) => estado.porId.get(id)).filter((a) => a?.posicao_id === posicaoId).map((a) => a.preco_num);
+  return precos.length ? Math.min(...precos) : Infinity;
 };
 // Banco: um reserva por posição que o esquema usa, menos técnico. Não custa patrimônio.
 const cabeNoBanco = (posicaoId) => {
@@ -205,8 +211,9 @@ function desenharTime() {
   }).join('') + `<div class="grupo"><small>Banco de reservas (opcional, não custa patrimônio)</small>${POSICOES.map(([posicaoId, chave]) => {
     if (posicaoId === 6 || !(estado.esquemas[e.esquema]?.[chave] > 0)) return '';
     const a = estado.porId.get(e.reservas.find((id) => estado.porId.get(id)?.posicao_id === posicaoId));
-    if (!a) return `<div class="vaga vazia" data-filtrar="${posicaoId}"><span class="pos">${SIGLA[posicaoId]}</span>Escolher reserva</div>`;
-    return `<div class="vaga"><span class="pos">${SIGLA[posicaoId]}</span>${escudo(a.clube_id)}<span class="nome">${texto(a.apelido)}</span><span class="preco">${moeda(a.preco_num)}</span><button class="mini${e.luxo === a.atleta_id ? ' capitao' : ''}" data-luxo="${texto(a.atleta_id)}" title="Reserva de luxo: entra no lugar do titular de menor pontuação da posição, se pontuar mais">L</button><button class="mini" data-tirar="${texto(a.atleta_id)}" title="Tirar do banco">✕</button></div>`;
+    const teto = tetoDoReserva(posicaoId);
+    if (!a) return `<div class="vaga vazia" data-filtrar="${posicaoId}"><span class="pos">${SIGLA[posicaoId]}</span>Escolher reserva${Number.isFinite(teto) ? ` de até ${moeda(teto)}` : ''}</div>`;
+    return `<div class="vaga"><span class="pos">${SIGLA[posicaoId]}</span>${escudo(a.clube_id)}<span class="nome">${texto(a.apelido)}</span><span class="preco${a.preco_num > teto + 0.004 ? ' negativo' : ''}" title="${a.preco_num > teto + 0.004 ? 'Mais caro que o titular mais barato da posição' : ''}">${moeda(a.preco_num)}</span><button class="mini${e.luxo === a.atleta_id ? ' capitao' : ''}" data-luxo="${texto(a.atleta_id)}" title="Reserva de luxo: entra no lugar do titular de menor pontuação da posição, se pontuar mais">L</button><button class="mini" data-tirar="${texto(a.atleta_id)}" title="Tirar do banco">✕</button></div>`;
   }).join('')}</div>`;
   const fechado = estado.mercado?.status !== 'aberto';
   $('salvar').disabled = fechado || !estado.time;
@@ -219,17 +226,22 @@ function desenharMercado() {
   const ordem = $('ordem').value;
   const saldo = (estado.time?.patrimonio ?? 0) - custo();
   const escalados = new Set([...estado.edicao.titulares, ...estado.edicao.reservas]);
+  // Por que o atleta não pode ser escolhido agora; vazio se pode.
+  const motivoDe = (a) => a.inativo ? 'fora do clube' : escalados.has(a.atleta_id) ? 'no time'
+    : vagasLivres(a.posicao_id) > 0 ? (a.preco_num > saldo + 0.004 ? 'sem saldo' : '')
+    : !cabeNoBanco(a.posicao_id) ? 'sem vaga' : a.preco_num > tetoDoReserva(a.posicao_id) + 0.004 ? 'caro para o banco' : '';
+  const soQuemCabe = $('so-quem-cabe').checked;
   const lista = estado.atletas
-    .filter((a) => (!estado.filtroPosicao || a.posicao_id === estado.filtroPosicao) && (!clubeId || a.clube_id === clubeId) && (!nome || a.apelido.toLowerCase().includes(nome)))
+    .filter((a) => (!estado.filtroPosicao || a.posicao_id === estado.filtroPosicao) && (!clubeId || a.clube_id === clubeId) && (!nome || a.apelido.toLowerCase().includes(nome)) && (!soQuemCabe || !motivoDe(a)))
     .sort((a, b) => b[ordem] - a[ordem] || b.preco_num - a.preco_num)
     .slice(0, 150);
   $('mercado').innerHTML = lista.map((a) => {
     const titular = vagasLivres(a.posicao_id) > 0;
-    const motivo = a.inativo ? 'fora do clube' : escalados.has(a.atleta_id) ? 'no time' : titular ? (a.preco_num > saldo + 0.004 ? 'sem saldo' : '') : cabeNoBanco(a.posicao_id) ? '' : 'sem vaga';
+    const motivo = motivoDe(a);
     const variacao = a.variacao_num ? `<span class="${a.variacao_num > 0 ? 'alta' : 'baixa'}">${a.variacao_num > 0 ? '+' : ''}${moeda(a.variacao_num)}</span>` : '–';
     const botao = motivo ? `<span class="etiqueta">${motivo}</span>` : titular ? `<button class="mini" data-escalar="${texto(a.atleta_id)}">Escalar</button>` : `<button class="mini" data-reservar="${texto(a.atleta_id)}">Banco</button>`;
     return `<tr class="${a.inativo ? 'fora' : ''}"><td><span class="pos">${SIGLA[a.posicao_id]}</span>${texto(a.apelido)}</td><td>${escudo(a.clube_id)}${texto(clube(a.clube_id).abreviacao)}</td><td class="n">${moeda(a.preco_num)}</td><td class="n">${variacao}</td><td class="n">${moeda(a.media_num)}</td><td class="n">${moeda(a.pontos_num)}</td><td class="n">${a.jogos_num}</td><td>${botao}</td></tr>`;
-  }).join('') || '<tr><td colspan="8" class="aviso">Nenhum atleta com esses filtros.</td></tr>';
+  }).join('') || `<tr><td colspan="8" class="aviso">${soQuemCabe ? 'Nenhum atleta cabe no time com esses filtros. Desmarque "Só quem cabe no time" para ver todos.' : 'Nenhum atleta com esses filtros.'}</td></tr>`;
   $('filtro-posicao').innerHTML = [[0, 'Todos'], ...POSICOES.map(([id]) => [id, SIGLA[id]])].map(([id, rotulo]) => `<button data-posicao="${id}" class="${estado.filtroPosicao === id ? 'ativa' : ''}">${rotulo}</button>`).join('');
 }
 
@@ -358,7 +370,7 @@ $('esquema').addEventListener('change', (evento) => {
   if (!e.reservas.includes(e.luxo)) e.luxo = null;
   redesenhar();
 });
-for (const id of ['filtro-nome', 'filtro-clube', 'ordem']) $(id).addEventListener('input', desenharMercado);
+for (const id of ['filtro-nome', 'filtro-clube', 'ordem', 'so-quem-cabe']) $(id).addEventListener('input', desenharMercado);
 $('salvar').addEventListener('click', salvar);
 $('novo-time').addEventListener('click', () => criarTime().catch((erro) => alert(explicar(erro))));
 $('seletor-de-time').addEventListener('change', (evento) => {

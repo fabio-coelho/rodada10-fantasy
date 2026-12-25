@@ -26,7 +26,10 @@ export interface Escalacao {
   /** Os 11 jogadores e o técnico. */
   titulares: readonly AtletaEscalado[];
   capitaoId: string;
-  /** Opcional: no máximo um reserva por posição do esquema. Não consome patrimônio. */
+  /**
+   * Opcional: no máximo um reserva por posição do esquema. Não consome
+   * patrimônio, mas não pode custar mais que o titular mais barato da posição.
+   */
   reservas?: readonly AtletaEscalado[];
   /** Opcional: um dos reservas. */
   reservaDeLuxoId?: string;
@@ -42,6 +45,7 @@ export type ErroDeEscalacao =
   | 'reserva_de_tecnico'
   | 'reserva_sem_vaga_no_esquema'
   | 'mais_de_um_reserva_na_posicao'
+  | 'reserva_mais_caro_que_titular'
   | 'reserva_de_luxo_fora_do_banco';
 
 /** Custo da escalação: só os titulares contam. */
@@ -78,6 +82,10 @@ export function validarEscalacao(escalacao: Escalacao, patrimonio: number): Erro
     if (reserva.posicao === 'tec') erros.add('reserva_de_tecnico');
     else if (vagas[reserva.posicao] === 0) erros.add('reserva_sem_vaga_no_esquema');
     if (posicoesNoBanco.has(reserva.posicao)) erros.add('mais_de_um_reserva_na_posicao');
+    const titularesDaPosicao = escalacao.titulares.filter((titular) => titular.posicao === reserva.posicao);
+    if (titularesDaPosicao.length > 0 && reserva.preco > Math.min(...titularesDaPosicao.map((t) => t.preco)) + 0.005) {
+      erros.add('reserva_mais_caro_que_titular');
+    }
     posicoesNoBanco.add(reserva.posicao);
   }
 

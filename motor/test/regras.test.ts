@@ -70,9 +70,16 @@ describe('validação da escalação', () => {
   });
 
   test('recusa custo acima do patrimônio, sem contar o banco', () => {
-    const comBanco = escalacaoBase({ reservas: [atleta('a9', 'ata', 30)] });
+    const comBanco = escalacaoBase({ reservas: [atleta('a9', 'ata', 5)] });
     assert.deepEqual(validarEscalacao(comBanco, 60), []);
     assert.deepEqual(validarEscalacao(comBanco, 59.9), ['patrimonio_insuficiente']);
+  });
+
+  test('reserva não pode custar mais que o titular mais barato da posição', () => {
+    // Todos os titulares custam 5.
+    assert.deepEqual(validarEscalacao(escalacaoBase({ reservas: [atleta('a9', 'ata', 5)] }), 100), []);
+    assert.deepEqual(validarEscalacao(escalacaoBase({ reservas: [atleta('a9', 'ata', 5.01)] }), 100), ['reserva_mais_caro_que_titular']);
+    assert.deepEqual(validarEscalacao(escalacaoBase({ reservas: [atleta('g9', 'gol', 30)] }), 100), ['reserva_mais_caro_que_titular']);
   });
 
   test('recusa capitão técnico ou fora dos titulares', () => {
