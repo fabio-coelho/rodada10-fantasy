@@ -15,7 +15,9 @@ import { ErroDeJogo, type CodigoDeErro, type Jogo } from '../servicos/jogo.ts';
  *   GET  /atletas/pontuados            (rodada em andamento ou ?rodada=N)
  *   GET  /clubes
  *   GET  /partidas                     (rodada do mercado ou ?rodada=N)
- *   GET  /ranking                      (rodada em andamento ou última fechada, ou ?rodada=N)
+ *   GET  /ranking?times=a,b,c          classificação de um grupo de times (os inscritos de um torneio)
+ *   GET  /ranking?dono=X               classificação dos times de um dono
+ *                                      (rodada em andamento ou última fechada, ou &rodada=N)
  *   GET  /esquemas
  *   GET  /times?dono=X
  *   POST /times                        { dono, nome }
@@ -168,7 +170,12 @@ async function rotear(jogo: Jogo, metodo: string, url: URL, req: IncomingMessage
       ];
     }
     case 'GET /ranking': {
-      const ranking = await jogo.ranking(rodadaDaConsulta(url) ?? undefined);
+      const times = url.searchParams.get('times');
+      const dono = url.searchParams.get('dono');
+      const ranking = await jogo.ranking(rodadaDaConsulta(url) ?? undefined, {
+        ...(times !== null ? { timeIds: times.split(',').filter(Boolean).slice(0, 5000) } : {}),
+        ...(dono !== null ? { dono } : {}),
+      });
       return [
         200,
         {

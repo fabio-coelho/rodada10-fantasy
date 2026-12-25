@@ -97,6 +97,11 @@ test('API: uma rodada inteira pelo HTTP', async () => {
     [2, outro.json.time_id, null, 0],
   ]);
 
+  // Ranking de um grupo: os inscritos de um torneio (por id) ou os times de um dono.
+  assert.deepEqual((await chamar('GET', `/ranking?times=${outro.json.time_id},nao-existe`)).json.times.map((t: any) => [t.posicao, t.time_id]), [[1, outro.json.time_id]]);
+  assert.deepEqual((await chamar('GET', '/ranking?dono=usuario-1')).json.times.map((t: any) => [t.posicao, t.time_id, t.pontos_total]), [[1, id, 25]]);
+  assert.deepEqual((await chamar('GET', '/ranking?dono=ninguem')).json.times, []);
+
   await jogo.registrarClubes([{ id: 'c1', nome: 'Clube Um', abreviacao: 'CL1', escudo: 'https://exemplo/c1.png' }]);
   assert.deepEqual((await chamar('GET', '/clubes')).json.clubes.c1, { id: 'c1', nome: 'Clube Um', abreviacao: 'CL1', escudo: 'https://exemplo/c1.png' });
   await jogo.registrarPartidas(2, [

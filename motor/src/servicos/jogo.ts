@@ -260,17 +260,29 @@ export class Jogo {
   }
 
   /**
-   * Classificação dos times. Sem rodada informada, vale a rodada em andamento
-   * (mercado fechado) ou a última fechada (mercado aberto).
+   * Classificação de um grupo de times: os de um torneio (pelos identificadores)
+   * ou os de um dono. Sem filtro, todos os times da competição. Sem rodada
+   * informada, vale a rodada em andamento (mercado fechado) ou a última fechada
+   * (mercado aberto).
+   *
+   * O motor não sabe o que é um torneio: quem conhece os inscritos é o site,
+   * que pede aqui a classificação deles.
    */
-  async ranking(rodadaPedida?: number): Promise<{ rodada: number; definitiva: boolean; times: LinhaDoRanking[] }> {
+  async ranking(
+    rodadaPedida?: number,
+    filtro: { timeIds?: readonly string[]; dono?: string } = {},
+  ): Promise<{ rodada: number; definitiva: boolean; times: LinhaDoRanking[] }> {
     const mercado = await this.mercado();
     const rodada = rodadaPedida ?? (mercado.status === 'fechado' ? mercado.rodada : mercado.rodada - 1);
     const congeladas = new Map((await this.#arm.escalacoesDaRodada(this.competicao, rodada)).map((c) => [c.timeId, c]));
     const pontuacoes = await this.#arm.pontuacoes(this.competicao, rodada);
     const definitiva = pontuacoes?.definitiva === true;
     const desempenho = desempenhos(pontuacoes?.atletas ?? {});
-    const times = (await this.#arm.times(this.competicao)).map((time) => {
+    const pedidos = filtro.timeIds && new Set(filtro.timeIds);
+    const doGrupo = (await this.#arm.times(this.competicao)).filter(
+      (time) => (!pedidos || pedidos.has(time.id)) && (filtro.dono === undefined || time.dono === filtro.dono),
+    );
+    const times = doGrupo.map((time) => {
       const congelada = congeladas.get(time.id);
       const pontosDaRodada = congelada ? (congelada.pontuacao ?? pontuarTime(congelada.escalacao, desempenho)).total : null;
       // A rodada em andamento ainda não entrou no acumulado do time.

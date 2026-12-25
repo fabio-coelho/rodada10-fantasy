@@ -75,7 +75,7 @@
 <nav id="abas">
   <button data-aba="escalacao" class="ativa">Escalação</button>
   <button data-aba="parciais">Pontuação</button>
-  <button data-aba="ranking">Ranking</button>
+  <button data-aba="ranking">Meus times</button>
   <button data-aba="partidas">Partidas</button>
 </nav>
 <main>
@@ -122,7 +122,8 @@
     <div id="parciais"></div>
   </section>
   <section id="aba-ranking" class="cartao oculto">
-    <h2 id="titulo-ranking">Ranking</h2>
+    <h2 id="titulo-ranking">Meus times</h2>
+    <p class="aviso">Comparação entre os seus times. O ranking de cada torneio fica no próprio torneio, com os times inscritos nele.</p>
     <table><thead><tr><th class="n">#</th><th>Time</th><th class="n">Pontos na rodada</th><th class="n">Total</th><th class="n">Patrimônio</th></tr></thead><tbody id="ranking"></tbody></table>
   </section>
   <section id="aba-partidas" class="cartao oculto">
@@ -302,8 +303,8 @@ async function desenharParciais() {
 }
 
 async function desenharRanking() {
-  const r = await api('GET', '/ranking');
-  $('titulo-ranking').textContent = `Ranking, rodada ${r.rodada}${r.definitiva ? '' : ' (parcial)'}`;
+  const r = await api('GET', `/ranking?dono=${encodeURIComponent(dono)}`);
+  $('titulo-ranking').textContent = `Meus times, rodada ${r.rodada}${r.definitiva ? '' : ' (parcial)'}`;
   $('ranking').innerHTML = r.times.map((t) => `<tr${t.time_id === estado.time?.time_id ? ' style="background:var(--marca-clara)"' : ''}><td class="n">${t.posicao}</td><td>${texto(t.nome)}</td><td class="n">${t.pontos_rodada === null ? '–' : moeda(t.pontos_rodada)}</td><td class="n"><b>${moeda(t.pontos_total)}</b></td><td class="n">${moeda(t.patrimonio)}</td></tr>`).join('') || '<tr><td colspan="5" class="aviso">Nenhum time ainda.</td></tr>';
 }
 
