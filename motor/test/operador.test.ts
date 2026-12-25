@@ -27,7 +27,14 @@ test('operador: fecha o mercado, grava parciais e fecha a rodada, guardando tudo
   // e uma remarcada para dez dias depois: nenhuma das duas segura a rodada.
   const adiada = { ...encerrada, id: 1, name: 'Adiada', state: { state: 'POSTPONED' } };
   const remarcada = { ...encerrada, id: 2, name: 'Remarcada', state: { state: 'NS' }, starting_at_timestamp: encerrada.starting_at_timestamp + 10 * 86_400 };
-  const fonte = { partidasDaRodada: async (numero: number) => (numero === 5 ? [adiada, partida, remarcada] : []) };
+  // O provedor também dá o elenco dos clubes: todos da partida menos um, mais um contratado que ainda não jogou.
+  const daAmostra = pontuarPartidas([encerrada]).atletas.filter((a) => a.posicao !== 'tec');
+  const dispensado = daAmostra.find((a) => !a.entrouEmCampo && a.id !== lesionado.id)!;
+  const contratado = { id: 'contratado', nome: 'Contratado', clubeId: daAmostra[0].clubeId, posicao: 'ata' as const };
+  const fonte = {
+    partidasDaRodada: async (numero: number) => (numero === 5 ? [adiada, partida, remarcada] : []),
+    elencos: async () => [...daAmostra.filter((a) => a !== dispensado).map((a) => ({ id: a.id, nome: a.apelido, clubeId: a.clubeId, posicao: a.posicao })), contratado],
+  };
 
   const pasta = await mkdtemp(path.join(tmpdir(), 'operador-'));
   const arquivo = path.join(pasta, 'estado.json');
@@ -109,6 +116,12 @@ test('operador: fecha o mercado, grava parciais e fecha a rodada, guardando tudo
     assert.equal(depois.atletasTransferidos, 1);
     const mudou = (await jogo.atletas()).find((a) => a.id === transferido.id)!;
     assert.deepEqual([mudou.clubeId, mudou.jogos], [transferido.clubeId, 1]);
+
+    // Elencos: o contratado entra sem jogos, e quem não consta mais fica avisado, sem ser bloqueado.
+    assert.deepEqual(depois.elencos, { incluidos: 1, transferidos: 0, foraDoElenco: 1 });
+    const chegou = (await jogo.atletas()).find((a) => a.id === 'contratado')!;
+    assert.deepEqual([chegou.jogos, chegou.posicao, chegou.foraDoElenco], [0, 'ata', undefined]);
+    assert.deepEqual((await jogo.atletas()).filter((a) => a.foraDoElenco).map((a) => a.id), [dispensado.id]);
 
     // O técnico que não comandou o clube na rodada fica inativo e não pode mais ser escalado.
     assert.equal(depois.tecnicosAlterados, 1);

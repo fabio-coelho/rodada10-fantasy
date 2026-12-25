@@ -157,7 +157,8 @@ export function converterPartida(
   };
 }
 
-function posicaoPelaEscalacao(escalado: any): Posicao {
+/** Posição no jogo a partir da posição geral e da detalhada do provedor (lateral é separado de zagueiro). */
+export function posicaoPelaEscalacao(escalado: any): Posicao {
   const geral = POSICAO_GERAL[escalado.position?.name] ?? 'mei';
   if (geral !== 'zag') return geral;
   const detalhada: string = (escalado.detailedposition ?? escalado.detailedPosition)?.name ?? '';

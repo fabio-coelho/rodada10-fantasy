@@ -24,6 +24,8 @@ export interface AtletaDoMercado {
   rodadaAplicada: number;
   /** Fora do jogo (por exemplo, técnico que deixou o clube): aparece no mercado, mas não pode ser escalado. */
   inativo?: boolean;
+  /** Não consta no elenco atual do clube no provedor (saiu, ou é da base). É só aviso: não impede a escalação. */
+  foraDoElenco?: boolean;
   /** Desfalque informado pelo provedor para a rodada do mercado. É só informação: não impede a escalação. */
   status?: StatusDoAtleta;
 }

@@ -56,6 +56,9 @@ export function calcularPrecosDeEntrada(
     for (const atleta of rodada.atletas) {
       if (atleta.posicao === 'tec' || !dados.has(atleta.id)) {
         dados.set(atleta.id, { nome: atleta.apelido, clubeId: atleta.clubeId, posicao: atleta.posicao });
+      } else {
+        // O clube que vale é o da partida mais recente: o cadastro pode ser de antes de uma transferência.
+        dados.get(atleta.id)!.clubeId = atleta.clubeId;
       }
       if (atleta.entrouEmCampo) pontos.set(atleta.id, [...(pontos.get(atleta.id) ?? []), atleta.pontuacao]);
     }

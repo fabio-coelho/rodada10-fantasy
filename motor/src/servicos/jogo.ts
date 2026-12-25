@@ -148,6 +148,46 @@ export class Jogo {
     return mudaram.length;
   }
 
+  /**
+   * Acerta o mercado pelos elencos atuais dos clubes consultados: inclui quem
+   * falta (ao preço dado), troca o clube de quem mudou dentro da liga e marca
+   * como fora do elenco quem é de um clube consultado e não está em nenhum.
+   * Técnicos ficam de fora: são tratados pelo banco de cada rodada.
+   */
+  async sincronizarElencos(
+    elenco: readonly AtletaInicial[],
+    clubesConsultados: readonly string[],
+  ): Promise<{ incluidos: number; transferidos: number; foraDoElenco: number }> {
+    const noElenco = new Map(elenco.map((a) => [a.id, a]));
+    const consultados = new Set(clubesConsultados);
+    const mudaram: AtletaDoMercado[] = [];
+    let transferidos = 0;
+    let foraDoElenco = 0;
+    const existentes = new Set<string>();
+    for (const atleta of await this.atletas()) {
+      existentes.add(atleta.id);
+      if (atleta.posicao === 'tec') continue;
+      const atual = noElenco.get(atleta.id);
+      let mudou = false;
+      if (atual && atual.clubeId !== atleta.clubeId) {
+        atleta.clubeId = atual.clubeId;
+        transferidos++;
+        mudou = true;
+      }
+      const fora = !atual && consultados.has(atleta.clubeId);
+      if (atual ? atleta.foraDoElenco : fora !== (atleta.foraDoElenco ?? false)) {
+        if (fora) atleta.foraDoElenco = true;
+        else delete atleta.foraDoElenco;
+        mudou = true;
+      }
+      if (fora) foraDoElenco++;
+      if (mudou) mudaram.push(atleta);
+    }
+    await this.#arm.salvarAtletas(mudaram);
+    const incluidos = await this.incluirAtletas(elenco.filter((a) => !existentes.has(a.id)));
+    return { incluidos, transferidos, foraDoElenco };
+  }
+
   async mercado(): Promise<Mercado> {
     const mercado = await this.#arm.mercado(this.competicao);
     if (!mercado) throw new ErroDeJogo('temporada_nao_aberta');

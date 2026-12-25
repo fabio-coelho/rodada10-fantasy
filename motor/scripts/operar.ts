@@ -137,7 +137,7 @@ async function umPasso(): Promise<void> {
     sem_partidas: `rodada ${resultado.rodada}: o provedor não tem partidas`,
     aguardando: `rodada ${resultado.rodada}: mercado aberto, primeira partida em ${resultado.primeiraPartida && hora(resultado.primeiraPartida)}`,
     parciais: `rodada ${resultado.rodada}: ${resultado.fechouMercado ? 'MERCADO FECHADO; ' : ''}parciais gravadas, ${encerradas}/${resultado.partidas.length} partidas encerradas`,
-    rodada_fechada: `rodada ${resultado.rodada}: RODADA FECHADA, ${resultado.atletasIncluidos} atletas novos no mercado, ${resultado.atletasTransferidos} mudaram de clube, mercado aberto para a rodada ${resultado.rodada + 1}`,
+    rodada_fechada: `rodada ${resultado.rodada}: RODADA FECHADA, ${resultado.atletasIncluidos} atletas novos no mercado, ${resultado.atletasTransferidos} mudaram de clube,${resultado.elencos ? ` elencos: ${resultado.elencos.incluidos} incluídos, ${resultado.elencos.transferidos} transferidos, ${resultado.elencos.foraDoElenco} fora do elenco,` : ' elencos não consultados,'} mercado aberto para a rodada ${resultado.rodada + 1}`,
   }[resultado.acao];
   console.log(`${hora(new Date())}  ${texto}`);
   // Antes do primeiro jogo só muda a tabela de partidas, e o arquivo só é regravado se ela mudou.

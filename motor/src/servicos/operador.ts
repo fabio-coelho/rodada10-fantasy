@@ -1,10 +1,13 @@
 import { desfalquesDasPartidas, pontuarPartidas, type PartidaPontuada } from '../ingestao/rodada.ts';
 import { precoDeEntrada } from '../regras/preco-inicial.ts';
+import type { Posicao } from '../regras/tipos.ts';
 import type { Jogo } from './jogo.ts';
 
 /** De onde vêm as partidas de uma rodada, no formato bruto do provedor. */
 export interface FonteDePartidas {
   partidasDaRodada(numero: number): Promise<any[]>;
+  /** Elenco atual (sem técnico) dos clubes dados. Opcional: sem isso o mercado só cresce pelas súmulas. */
+  elencos?(clubeIds: readonly string[]): Promise<Array<{ id: string; nome: string; clubeId: string; posicao: Posicao }>>;
 }
 
 export type AcaoDoPasso =
@@ -27,6 +30,11 @@ export interface ResultadoDoPasso {
   atletasTransferidos: number;
   /** Técnicos que mudaram de situação no fechamento (saíram do clube ou voltaram). */
   tecnicosAlterados: number;
+  /**
+   * Acerto do mercado pelos elencos dos clubes, feito no fechamento da rodada.
+   * Nulo se não foi feito (fora do fechamento, fonte sem elencos ou consulta que falhou).
+   */
+  elencos: { incluidos: number; transferidos: number; foraDoElenco: number } | null;
   /** Início da primeira partida da rodada. */
   primeiraPartida: Date | null;
   /** A partir de quando a rodada pode ser fechada, se todas as partidas estiverem encerradas. */
@@ -105,6 +113,7 @@ export async function passo(opcoes: {
     atletasIncluidos: 0,
     atletasTransferidos: 0,
     tecnicosAlterados: 0,
+    elencos: null,
     primeiraPartida: null,
     fechamentoApos: null,
   };
@@ -162,7 +171,20 @@ export async function passo(opcoes: {
       if (a.posicao === 'tec' && doClube) situacoes.set(a.id, !doClube.has(a.id));
     }
     const tecnicosAlterados = await jogo.definirInativos(situacoes);
-    return { ...resultado, atletasIncluidos, atletasTransferidos, tecnicosAlterados, acao: 'rodada_fechada' };
+    // Por fim, os elencos: quem falta entra, quem trocou de clube sem jogar é acertado e quem
+    // saiu fica marcado. Se a consulta falhar a rodada já está fechada; fica para a próxima.
+    let elencos: ResultadoDoPasso['elencos'] = null;
+    if (fonte.elencos) {
+      try {
+        const clubeIds = [...clubes.keys()];
+        const semJogo = { jogos: 0, media: 0, ultimaPontuacao: 0 };
+        const elenco = (await fonte.elencos(clubeIds)).map((a) => ({ ...a, preco: precoDeEntrada(semJogo), ...semJogo }));
+        if (elenco.length > 0) elencos = await jogo.sincronizarElencos(elenco, clubeIds);
+      } catch {
+        elencos = null;
+      }
+    }
+    return { ...resultado, atletasIncluidos, atletasTransferidos, tecnicosAlterados, elencos, acao: 'rodada_fechada' };
   }
   return { ...resultado, acao: 'parciais' };
 }
