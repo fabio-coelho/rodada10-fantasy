@@ -547,7 +547,7 @@
    "rodadaAplicada": 16,
    "status": {
     "tipo": "lesionado",
-    "motivo": "Hamstring Injury",
+    "motivo": "Lesão no posterior da coxa",
     "ate": null
    }
   },
@@ -832,7 +832,7 @@
    "rodadaAplicada": 16,
    "status": {
     "tipo": "lesionado",
-    "motivo": "Thigh Problems",
+    "motivo": "Problema na coxa",
     "ate": "2027-01-02"
    }
   },
@@ -1355,7 +1355,7 @@
    "rodadaAplicada": 16,
    "status": {
     "tipo": "lesionado",
-    "motivo": "Groin Injury",
+    "motivo": "Lesão na virilha",
     "ate": "2027-02-05"
    }
   },
@@ -1556,7 +1556,7 @@
    "rodadaAplicada": 16,
    "status": {
     "tipo": "lesionado",
-    "motivo": "Ankle Injury",
+    "motivo": "Lesão no tornozelo",
     "ate": "2027-01-21"
    }
   },
@@ -1813,7 +1813,7 @@
    "rodadaAplicada": 16,
    "status": {
     "tipo": "lesionado",
-    "motivo": "Hip Injury",
+    "motivo": "Lesão no quadril",
     "ate": null
    }
   },
@@ -2182,7 +2182,7 @@
    "rodadaAplicada": 16,
    "status": {
     "tipo": "lesionado",
-    "motivo": "Muscle Injury",
+    "motivo": "Lesão muscular",
     "ate": null
    }
   },
@@ -2761,7 +2761,7 @@
    "rodadaAplicada": 16,
    "status": {
     "tipo": "suspenso",
-    "motivo": "Indirect Card Suspension",
+    "motivo": "Suspenso por dois amarelos no mesmo jogo",
     "ate": "2026-12-27"
    }
   },
@@ -3046,7 +3046,7 @@
    "rodadaAplicada": 16,
    "status": {
     "tipo": "lesionado",
-    "motivo": "Knee Injury",
+    "motivo": "Lesão no joelho",
     "ate": null
    }
   },
@@ -3807,7 +3807,7 @@
    "rodadaAplicada": 16,
    "status": {
     "tipo": "lesionado",
-    "motivo": "Calf Injury",
+    "motivo": "Lesão na panturrilha",
     "ate": null
    }
   },
@@ -3826,7 +3826,7 @@
    "rodadaAplicada": 16,
    "status": {
     "tipo": "lesionado",
-    "motivo": "Ankle Injury",
+    "motivo": "Lesão no tornozelo",
     "ate": "2027-01-04"
    }
   },
@@ -4013,7 +4013,7 @@
    "rodadaAplicada": 16,
    "status": {
     "tipo": "lesionado",
-    "motivo": "Hamstring Injury",
+    "motivo": "Lesão no posterior da coxa",
     "ate": "2027-01-03"
    }
   },
@@ -4340,7 +4340,7 @@
    "rodadaAplicada": 16,
    "status": {
     "tipo": "lesionado",
-    "motivo": "Knee Problems",
+    "motivo": "Problema no joelho",
     "ate": "2026-12-28"
    }
   },
@@ -4387,7 +4387,7 @@
    "rodadaAplicada": 16,
    "status": {
     "tipo": "suspenso",
-    "motivo": "Yellow Card Suspension",
+    "motivo": "Suspenso por cartões amarelos",
     "ate": "2026-12-27"
    }
   },
@@ -4686,7 +4686,7 @@
    "rodadaAplicada": 16,
    "status": {
     "tipo": "lesionado",
-    "motivo": "Hamstring Injury",
+    "motivo": "Lesão no posterior da coxa",
     "ate": "2027-02-05"
    }
   },
@@ -4915,7 +4915,7 @@
    "rodadaAplicada": 16,
    "status": {
     "tipo": "lesionado",
-    "motivo": "Knee Surgery",
+    "motivo": "Cirurgia no joelho",
     "ate": "2027-01-01"
    }
   },
@@ -5158,7 +5158,7 @@
    "rodadaAplicada": 16,
    "status": {
     "tipo": "lesionado",
-    "motivo": "Shin Injury",
+    "motivo": "Lesão na canela",
     "ate": "2027-01-02"
    }
   },
@@ -5821,7 +5821,7 @@
    "rodadaAplicada": 16,
    "status": {
     "tipo": "lesionado",
-    "motivo": "Calf Injury",
+    "motivo": "Lesão na panturrilha",
     "ate": "2027-01-31"
    }
   },
@@ -6260,7 +6260,7 @@
    "rodadaAplicada": 16,
    "status": {
     "tipo": "lesionado",
-    "motivo": "Ankle Injury",
+    "motivo": "Lesão no tornozelo",
     "ate": null
    }
   },
@@ -6279,7 +6279,7 @@
    "rodadaAplicada": 16,
    "status": {
     "tipo": "lesionado",
-    "motivo": "Knock",
+    "motivo": "Pancada",
     "ate": "2026-12-28"
    }
   },
@@ -6298,7 +6298,7 @@
    "rodadaAplicada": 16,
    "status": {
     "tipo": "lesionado",
-    "motivo": "Thigh Problems",
+    "motivo": "Problema na coxa",
     "ate": "2027-01-16"
    }
   },
@@ -6345,7 +6345,7 @@
    "rodadaAplicada": 16,
    "status": {
     "tipo": "lesionado",
-    "motivo": "Hamstring Injury",
+    "motivo": "Lesão no posterior da coxa",
     "ate": "2027-02-06"
    }
   },
@@ -6378,7 +6378,7 @@
    "rodadaAplicada": 16,
    "status": {
     "tipo": "lesionado",
-    "motivo": "Calf Problems",
+    "motivo": "Problema na panturrilha",
     "ate": "2027-01-09"
    }
   },
@@ -6425,7 +6425,7 @@
    "rodadaAplicada": 16,
    "status": {
     "tipo": "lesionado",
-    "motivo": "Meniscus Injury",
+    "motivo": "Lesão no menisco",
     "ate": "2027-01-02"
    }
   },
@@ -6514,7 +6514,7 @@
    "rodadaAplicada": 16,
    "status": {
     "tipo": "lesionado",
-    "motivo": "Cruciate Ligament Tear",
+    "motivo": "Ruptura do ligamento cruzado",
     "ate": "2027-06-07"
    }
   },
@@ -6701,7 +6701,7 @@
    "rodadaAplicada": 16,
    "status": {
     "tipo": "lesionado",
-    "motivo": "Unknown Injury",
+    "motivo": "Lesão não informada",
     "ate": null
    }
   },
@@ -6846,7 +6846,7 @@
    "rodadaAplicada": 16,
    "status": {
     "tipo": "lesionado",
-    "motivo": "Cruciate Ligament Tear",
+    "motivo": "Ruptura do ligamento cruzado",
     "ate": "2027-06-01"
    }
   },
@@ -6921,7 +6921,7 @@
    "rodadaAplicada": 16,
    "status": {
     "tipo": "lesionado",
-    "motivo": "Achilles tendon rupture",
+    "motivo": "Ruptura do tendão de Aquiles",
     "ate": "2027-06-30"
    }
   },
@@ -7122,7 +7122,7 @@
    "rodadaAplicada": 16,
    "status": {
     "tipo": "indisponivel",
-    "motivo": "No Eligibility",
+    "motivo": "Sem condição de jogo",
     "ate": "2026-12-31"
    }
   },
@@ -7197,7 +7197,7 @@
    "rodadaAplicada": 16,
    "status": {
     "tipo": "lesionado",
-    "motivo": "Cruciate Ligament Tear",
+    "motivo": "Ruptura do ligamento cruzado",
     "ate": "2027-02-19"
    }
   },
@@ -7468,7 +7468,7 @@
    "rodadaAplicada": 16,
    "status": {
     "tipo": "lesionado",
-    "motivo": "Achilles tendon rupture",
+    "motivo": "Ruptura do tendão de Aquiles",
     "ate": "2027-02-28"
    }
   },
@@ -7711,7 +7711,7 @@
    "rodadaAplicada": 16,
    "status": {
     "tipo": "lesionado",
-    "motivo": "Ankle Surgery",
+    "motivo": "Cirurgia no tornozelo",
     "ate": "2027-01-01"
    }
   },
@@ -7786,7 +7786,7 @@
    "rodadaAplicada": 16,
    "status": {
     "tipo": "indisponivel",
-    "motivo": "No Eligibility",
+    "motivo": "Sem condição de jogo",
     "ate": null
    }
   },
@@ -7945,7 +7945,7 @@
    "rodadaAplicada": 16,
    "status": {
     "tipo": "lesionado",
-    "motivo": "Cruciate Ligament Tear",
+    "motivo": "Ruptura do ligamento cruzado",
     "ate": "2027-04-03"
    }
   },
@@ -8034,7 +8034,7 @@
    "rodadaAplicada": 16,
    "status": {
     "tipo": "lesionado",
-    "motivo": "Cruciate Ligament Tear",
+    "motivo": "Ruptura do ligamento cruzado",
     "ate": "2027-02-01"
    }
   },
@@ -8235,7 +8235,7 @@
    "rodadaAplicada": 16,
    "status": {
     "tipo": "indisponivel",
-    "motivo": "No Eligibility",
+    "motivo": "Sem condição de jogo",
     "ate": null
    }
   },
@@ -8520,7 +8520,7 @@
    "rodadaAplicada": 16,
    "status": {
     "tipo": "lesionado",
-    "motivo": "Cruciate Ligament Tear",
+    "motivo": "Ruptura do ligamento cruzado",
     "ate": "2027-02-06"
    }
   },
@@ -8539,7 +8539,7 @@
    "rodadaAplicada": 16,
    "status": {
     "tipo": "lesionado",
-    "motivo": "Cruciate Ligament Tear",
+    "motivo": "Ruptura do ligamento cruzado",
     "ate": "2027-02-20"
    }
   },
