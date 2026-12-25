@@ -85,6 +85,15 @@
   .jogos-do-torneio td.placar { width: 124px; }
   .jogos-do-torneio td.da-rodada { width: 70px; font-size: 12px; color: var(--suave); }
   .estreito { max-width: 820px; }
+  .vitrine { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 14px; }
+  .vitrine .torneio { border: 1px solid var(--borda); border-radius: 10px; padding: 14px; display: flex; flex-direction: column; gap: 8px; }
+  .vitrine .torneio h3 { margin: 0; font-size: 16px; }
+  .vitrine .torneio .rodape { margin-top: auto; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .vitrine select { font: inherit; font-size: 13px; padding: 5px 6px; border: 1px solid var(--borda); border-radius: 6px; min-width: 0; flex: 1; }
+  .selo { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: var(--fundo); color: var(--suave); }
+  .selo.inscricoes { background: var(--marca-clara); color: var(--marca); }
+  .selo.em_andamento { background: #fdf0d5; color: #8a5a00; }
+  .selo.nao_formado { background: #fbe4e2; color: var(--alerta); }
   .meu .nome::before { content: '● '; color: var(--marca); }
   .grupos-da-copa { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 14px; margin-bottom: 16px; }
   .grupo-da-copa { border: 1px solid var(--borda); border-radius: 8px; padding: 10px; overflow-x: auto; }
@@ -204,7 +213,7 @@
     <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px">
       <h2 style="margin:0">Torneios</h2>
       <div class="chips" id="lista-de-torneios"></div>
-      <button class="mini" data-novo-torneio="1" style="margin-left:auto">Novo torneio</button>
+      <button class="mini" data-novo-torneio="1" style="margin-left:auto">Criar torneio</button>
     </div>
     <div id="torneio"></div>
   </section>
@@ -232,23 +241,25 @@
 </dialog>
 <dialog id="dialogo-torneio" style="border:1px solid var(--borda);border-radius:10px;padding:18px;width:min(460px,92vw)">
   <form method="dialog" style="display:grid;gap:12px">
-    <b>Novo torneio de teste</b>
-    <span class="aviso">Dá para inscrever e retirar times até o fechamento do mercado da rodada de início.</span>
+    <b>Novo torneio</b>
+    <span class="aviso">O torneio aparece na vitrine para todos. Os times se inscrevem lá até o fechamento do mercado da rodada de início.</span>
     <label>Nome<br><input id="torneio-nome" required maxlength="40" class="campo-do-dialogo"></label>
     <label>Formato<br>
       <select id="torneio-formato" class="campo-do-dialogo">
         <option value="mata_mata">Mata-mata</option>
         <option value="pontos_corridos">Pontos corridos</option>
         <option value="copa">Copa (grupos de 4, passam 2, depois mata-mata)</option>
+        <option value="valorizacao">Valorização (vence quem mais valoriza)</option>
       </select>
     </label>
     <label id="torneio-linha-returno" class="oculto"><input type="checkbox" id="torneio-returno"> Turno e returno</label>
     <label id="torneio-linha-repescagem"><input type="checkbox" id="torneio-repescagem"> Repescagem para quem perde na primeira fase</label>
     <label id="torneio-linha-grupos" class="oculto">Rodadas da fase de grupos<br><input id="torneio-grupos" type="number" min="1" max="10" value="1" class="campo-do-dialogo"></label>
-    <label>Rodada de início<br><input id="torneio-rodada" type="number" min="1" required class="campo-do-dialogo"></label>
-    <div>Times já inscritos na criação
-      <div class="lista-de-times" id="torneio-times"></div>
+    <div id="torneio-linha-rodadas" class="oculto">
+      <label>Quantas rodadas dura<br><input id="torneio-rodadas" type="number" min="1" max="60" value="1" class="campo-do-dialogo"></label>
+      <label style="display:block;margin-top:6px"><input type="checkbox" id="torneio-temporada"> Até o fim da temporada</label>
     </div>
+    <label>Rodada de início<br><input id="torneio-rodada" type="number" min="1" required class="campo-do-dialogo"></label>
     <details>
       <summary style="cursor:pointer">Regras de escalação do torneio (opcional)</summary>
       <div style="display:grid;gap:8px;margin-top:8px">
@@ -300,7 +311,7 @@ const MENSAGENS = {
   capitao_fora_dos_titulares: 'escolha um capitão entre os titulares', tecnico_capitao: 'o técnico não pode ser capitão',
   atleta_repetido: 'há atleta repetido', reserva_sem_vaga_no_esquema: 'há reserva de posição que o esquema não usa',
   mais_de_um_reserva_na_posicao: 'só cabe um reserva por posição', reserva_mais_caro_que_titular: 'há reserva mais caro que o titular mais barato da posição', reserva_de_luxo_fora_do_banco: 'o reserva de luxo precisa estar no banco', mercado_fechado: 'o mercado está fechado', atleta_inativo: 'há atleta que não está mais disponível',
-  temporada_nao_aberta: 'a temporada ainda não foi aberta',
+  temporada_nao_aberta: 'a temporada ainda não foi aberta', inscricoes_encerradas: 'as inscrições deste torneio já fecharam', torneio_inexistente: 'o torneio não existe mais',
 };
 const explicar = (erro) => (erro.detalhes?.length ? erro.detalhes : [erro.message]).map((c) => MENSAGENS[c] ?? c).join('; ');
 
@@ -590,44 +601,24 @@ async function desenharPartidas() {
 }
 
 // ---------- Torneios ----------
-// Na tela de teste o torneio fica guardado neste navegador; no site, é o site que guarda.
-// O motor só recebe a definição (formato, times, rodada de início, semente do sorteio) e devolve a situação.
-const FORMATOS = { mata_mata: 'Mata-mata', pontos_corridos: 'Pontos corridos', copa: 'Copa' };
+// Os torneios ficam guardados no motor e aparecem na vitrine para todos. Cada um inscreve os seus times até o início.
+const FORMATOS = { mata_mata: 'Mata-mata', pontos_corridos: 'Pontos corridos', copa: 'Copa', valorizacao: 'Valorização' };
 const CRITERIOS = { capitao: 'decidido pelo capitão', custo: 'decidido pelo menor custo', sorteio: 'decidido por sorteio' };
-const torneiosSalvos = () => { try { return JSON.parse(localStorage.getItem('r10_torneios') ?? '[]'); } catch { return []; } };
-const guardarTorneios = (lista) => localStorage.setItem('r10_torneios', JSON.stringify(lista));
+const SITUACOES_DO_TORNEIO = { inscricoes: 'Inscrições abertas', em_andamento: 'Em andamento', encerrado: 'Encerrado', nao_formado: 'Não formado' };
 const IRREGULARIDADES = { teto_de_custo: 'passou do teto de custo', maximo_por_clube: 'atletas demais do mesmo clube', preco_maximo_por_atleta: 'atleta acima do preço máximo' };
 const REGRAS_DO_TORNEIO = [['teto_de_custo', 'torneio-teto', (v) => `teto de ${moeda(v)} moedas`], ['maximo_por_clube', 'torneio-por-clube', (v) => `até ${v} por clube`], ['preco_maximo_por_atleta', 'torneio-preco-maximo', (v) => `atletas de até ${moeda(v)} moedas`]];
-// O que do torneio guardado vai no pedido ao motor.
-const pedidoDoTorneio = (t) => ({ formato: t.formato, times: t.times, semente: t.semente, rodada_inicial: t.rodada_inicial, returno: t.returno === true, repescagem: t.repescagem === true,
-  ...(Number.isInteger(t.rodadas_de_grupos) ? { rodadas_de_grupos: t.rodadas_de_grupos } : {}), ...(t.restricoes ? { restricoes: t.restricoes } : {}) });
-// Um torneio de teste pode ser passado a outra pessoa pelo endereço (?torneio=...): quem abre o link passa a vê-lo.
-const linkDoTorneio = (t) => `${location.origin}/?torneio=${encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify(t)))))}#torneios`;
+const linkDoTorneio = (id) => `${location.origin}/?torneio=${encodeURIComponent(id)}#torneios`;
 {
+  // Link de um torneio (?torneio=id): abre direto nele.
   const recebido = new URLSearchParams(location.search).get('torneio');
   if (recebido) {
-    try {
-      const t = JSON.parse(decodeURIComponent(escape(atob(recebido))));
-      if (t && typeof t.id === 'string' && FORMATOS[t.formato] && Array.isArray(t.times) && typeof t.semente === 'string' && Number.isInteger(t.rodada_inicial)) {
-        const restricoes = Object.fromEntries(REGRAS_DO_TORNEIO.map(([campo]) => [campo, Number(t.restricoes?.[campo])]).filter(([, valor]) => valor > 0));
-        const torneio = { ...(Object.keys(restricoes).length ? { restricoes } : {}), repescagem: t.repescagem === true, id: t.id, nome: String(t.nome ?? 'Torneio').slice(0, 40), formato: t.formato, times: t.times.map(String), semente: t.semente, rodada_inicial: t.rodada_inicial, returno: t.returno === true, ...(Number.isInteger(t.rodadas_de_grupos) ? { rodadas_de_grupos: t.rodadas_de_grupos } : {}) };
-        guardarTorneios([...torneiosSalvos().filter((x) => x.id !== torneio.id), torneio]);
-        estado.torneio = torneio.id;
-      }
-    } catch { /* link de torneio inválido: ignora */ }
+    estado.torneio = recebido;
     const limpo = new URL(location.href);
     limpo.searchParams.delete('torneio');
     history.replaceState(null, '', limpo);
   }
 }
 const pontosOuVazio = (p) => (p === null || p === undefined ? '' : moeda(p));
-
-/** Rodadas que o torneio ocupa, ou a explicação de por que o número de times não serve. */
-function rodadasDoTorneio(formato, n, returno, deGrupos = 1) {
-  if (formato === 'mata_mata') return n < 2 ? 'O mata-mata precisa de pelo menos 2 times.' : Math.ceil(Math.log2(n));
-  if (formato === 'pontos_corridos') return n < 2 ? 'Os pontos corridos precisam de pelo menos 2 times.' : (n % 2 === 0 ? n - 1 : n) * (returno ? 2 : 1);
-  return n < 8 || n % 4 !== 0 ? 'A copa precisa de 8, 12, 16... times (múltiplo de 4).' : deGrupos + Math.ceil(Math.log2(n / 2));
-}
 
 function ladoDoDuelo(id, pontos, duelo, s, aoVivo) {
   if (id === null) return '<div class="lado vago">folga</div>';
@@ -677,77 +668,82 @@ function jogosDoGrupo(jogos, s, comRodada) {
   }).join('')}</tbody></table>`;
 }
 
-// Inscrição aberta até o fechamento do mercado da rodada de início.
-const inscricoesAbertas = (t) => estado.mercado.rodada_atual < t.rodada_inicial || (estado.mercado.rodada_atual === t.rodada_inicial && estado.mercado.status === 'aberto');
-// Times que esta tela consegue inscrever: os seus e os de teste.
-const candidatosAoTorneio = async () => {
-  const [meus, deTeste] = await Promise.all([api('GET', `/times?dono=${encodeURIComponent(dono)}`), dono === 'teste' ? { times: [] } : api('GET', '/times?dono=teste').catch(() => ({ times: [] }))]);
-  return [...meus.times.map((t) => ({ ...t, meu: true })), ...deTeste.times];
-};
-// Limites do time: de cada regra, o mais apertado entre os torneios em que ele está inscrito.
-const limitesCombinados = (timeId, lista) => {
-  const l = {};
-  for (const t of lista) if (t.times.includes(timeId)) for (const [campo] of REGRAS_DO_TORNEIO) if (t.restricoes?.[campo]) l[campo] = Math.min(l[campo] ?? Infinity, t.restricoes[campo]);
-  return Object.keys(l).length ? l : null;
-};
 async function recarregarTimes() {
   estado.times = (await api('GET', `/times?dono=${encodeURIComponent(dono)}`)).times;
   if (estado.time) estado.time = estado.times.find((t) => t.time_id === estado.time.time_id) ?? estado.time;
 }
-// Inscreve o time. Se o torneio tem regras e o time já está escalado fora delas, o motor recusa e nada muda.
-async function inscrever(torneioId, timeId, naCriacao = false) {
-  const lista = torneiosSalvos();
-  const t = lista.find((x) => x.id === torneioId);
-  if (!t || t.times.includes(timeId)) return;
-  if (!naCriacao && !inscricoesAbertas(t)) throw new Error('As inscrições deste torneio já fecharam.');
-  const depois = lista.map((x) => (x === t ? { ...t, times: [...t.times, timeId] } : x));
-  const limites = limitesCombinados(timeId, depois);
-  if (limites) await api('PATCH', `/times/${encodeURIComponent(timeId)}`, { limites });
-  guardarTorneios(depois);
+const etiquetasDoTorneio = (t) => `<span class="etiqueta">${FORMATOS[t.formato]}${t.returno ? ' · turno e returno' : ''}${t.repescagem ? ' · com repescagem' : ''}</span> `
+  + REGRAS_DO_TORNEIO.filter(([campo]) => t.restricoes?.[campo]).map(([campo, , frase]) => `<span class="etiqueta">${frase(t.restricoes[campo])}</span>`).join(' ');
+const periodoDoTorneio = (t) => t.rodada_final ? (t.rodada_final === t.rodada_inicial ? `rodada ${t.rodada_inicial}` : `rodadas ${t.rodada_inicial} a ${t.rodada_final}`)
+  : t.formato === 'valorizacao' ? (t.rodadas === 1 ? `rodada ${t.rodada_inicial}` : `rodadas ${t.rodada_inicial} a ${t.rodada_inicial + t.rodadas - 1}`) : `começa na rodada ${t.rodada_inicial}`;
+// Para inscrever: os meus times que ainda não estão no torneio.
+const inscricaoNoTorneio = (t) => {
+  const livres = estado.times.filter((x) => !t.times.includes(x.time_id));
+  if (!t.inscricoes_abertas) return '';
+  if (estado.times.length === 0) return '<span class="aviso">Crie um time para se inscrever.</span>';
+  if (livres.length === 0) return '<span class="aviso">Todos os seus times já estão inscritos.</span>';
+  return `<select data-time-para="${texto(t.torneio_id)}">${livres.map((x) => `<option value="${texto(x.time_id)}">${texto(x.nome)}${x.escalacao ? '' : ' · não escalado'}</option>`).join('')}</select><button class="mini" data-inscrever-no-torneio="${texto(t.torneio_id)}">Inscrever</button>`;
+};
+const meusInscritos = (t) => estado.times.filter((x) => t.times.includes(x.time_id)).map((x) => `<div style="display:flex;gap:6px;align-items:center;font-size:13px">● ${texto(x.nome)}${t.inscricoes_abertas ? `<button class="mini" style="margin-left:auto" data-retirar-do-torneio="${texto(t.torneio_id)}" data-time="${texto(x.time_id)}">Retirar</button>` : ''}</div>`).join('');
+
+// A vitrine: todos os torneios, com a inscrição dos meus times em cada um.
+async function desenharVitrine() {
+  const { torneios } = await api('GET', '/torneios');
+  $('lista-de-torneios').innerHTML = '';
+  if (torneios.length === 0) {
+    $('torneio').innerHTML = '<p class="aviso">Nenhum torneio ainda. Crie o primeiro: mata-mata, pontos corridos, copa ou valorização.</p>';
+    return;
+  }
+  const ordem = { inscricoes: 0, em_andamento: 1, encerrado: 2, nao_formado: 3 };
+  torneios.sort((a, b) => ordem[a.situacao] - ordem[b.situacao] || a.rodada_inicial - b.rodada_inicial);
+  $('torneio').innerHTML = `<div class="vitrine">${torneios.map((t) => `<div class="torneio">
+    <div style="display:flex;gap:8px;align-items:flex-start"><h3>${texto(t.nome)}</h3><span class="selo ${t.situacao}" style="margin-left:auto;white-space:nowrap">${SITUACOES_DO_TORNEIO[t.situacao]}</span></div>
+    <div>${etiquetasDoTorneio(t)}</div>
+    <div class="aviso" style="margin:0">${periodoDoTorneio(t)} · ${t.times.length} time${t.times.length === 1 ? '' : 's'} inscrito${t.times.length === 1 ? '' : 's'}${t.inscricoes_abertas ? ` · inscrição até o fechamento do mercado da rodada ${t.rodada_inicial}` : ''}</div>
+    ${t.inscricoes_abertas && t.problema ? `<div class="aviso" style="margin:0">Ainda não fecha o formato: ${texto(t.problema)}</div>` : ''}
+    ${meusInscritos(t)}
+    <div class="rodape">${inscricaoNoTorneio(t)}<button class="mini" data-torneio="${texto(t.torneio_id)}" style="margin-left:auto">Abrir</button></div>
+    <div class="aviso erro oculto" style="margin:0" data-aviso-do-torneio="${texto(t.torneio_id)}"></div>
+  </div>`).join('')}</div>`;
 }
-async function retirar(torneioId, timeId) {
-  const depois = torneiosSalvos().map((x) => (x.id === torneioId ? { ...x, times: x.times.filter((id) => id !== timeId) } : x));
-  guardarTorneios(depois);
-  await api('PATCH', `/times/${encodeURIComponent(timeId)}`, { limites: limitesCombinados(timeId, depois) }).catch(() => null);
-}
-// Torneio que ainda não começou: lista de inscritos, inscrição e retirada. O sorteio só aparece depois do início.
-async function desenharInscricoes(atual) {
-  const candidatos = await candidatosAoTorneio();
-  const porId = new Map(candidatos.map((t) => [t.time_id, t]));
-  const n = atual.times.length;
-  const rodadas = rodadasDoTorneio(atual.formato, n, atual.returno === true, atual.rodadas_de_grupos ?? 1);
-  const regras = REGRAS_DO_TORNEIO.filter(([campo]) => atual.restricoes?.[campo]).map(([campo, , frase]) => `<span class="etiqueta">${frase(atual.restricoes[campo])}</span>`).join(' ');
-  const previsao = typeof rodadas === 'number' ? `Com ${n} times, vai da rodada ${atual.rodada_inicial} à ${atual.rodada_inicial + rodadas - 1}.` : `<span class="aviso erro">Com ${n} time${n === 1 ? '' : 's'} o torneio não começa. ${texto(rodadas)}</span>`;
-  const inscritos = atual.times.map((id) => {
-    const t = porId.get(id);
-    return `<tr><td>${t?.meu ? '● ' : ''}${texto(t?.nome ?? id)}</td><td>${t ? (t.escalacao ? '<span class="etiqueta">escalado</span>' : '<span class="etiqueta" style="background:#fbe4e2;color:var(--alerta)">não escalado</span>') : ''}</td><td style="text-align:right"><button class="mini" data-retirar-do-torneio="${texto(id)}">Retirar</button></td></tr>`;
-  }).join('') || '<tr><td class="aviso">Nenhum time inscrito ainda.</td></tr>';
-  const livres = candidatos.filter((t) => !atual.times.includes(t.time_id));
-  const inscricao = livres.length ? `<div style="display:flex;gap:8px;align-items:center;margin:12px 0"><select id="time-a-inscrever" class="campo-do-dialogo" style="max-width:280px">${livres.map((t) => `<option value="${texto(t.time_id)}">${texto(t.nome)}${t.meu ? '' : ' (teste)'}${t.escalacao ? '' : ' · não escalado'}</option>`).join('')}</select><button class="principal" data-inscrever-no-torneio="1">Inscrever time</button></div>` : '<p class="aviso">Todos os times disponíveis já estão inscritos.</p>';
-  $('torneio').innerHTML = `<p class="aviso" style="margin-top:0"><span class="etiqueta">${FORMATOS[atual.formato]}${atual.returno ? ' · turno e returno' : ''}${atual.repescagem ? ' · com repescagem' : ''}</span> ${regras} <b>inscrições abertas</b> até o fechamento do mercado da rodada ${atual.rodada_inicial} <button class="mini" data-copiar-torneio="${texto(atual.id)}" style="margin-left:8px">Copiar link</button> <button class="mini" data-excluir-torneio="${texto(atual.id)}">Excluir</button></p><div class="estreito"><p class="aviso" id="aviso-da-inscricao">${previsao}</p><b>${n} time${n === 1 ? '' : 's'} inscrito${n === 1 ? '' : 's'}</b><table style="margin-top:6px"><tbody>${inscritos}</tbody></table>${inscricao}${regras ? '<p class="aviso">Torneio com regras de escalação: o time já escalado só entra se a escalação couber nelas; o que ainda não escalou passa a ver no mercado só o que cabe.</p>' : ''}<p class="aviso">O sorteio sai no fechamento do mercado da rodada ${atual.rodada_inicial}.</p></div>`;
+
+// Classificação do torneio de valorização: quanto cada time valorizou em cada rodada e no total.
+function tabelaDeValorizacao(s) {
+  const rodadas = [...Array(s.rodada_final - s.rodada_inicial + 1).keys()].map((i) => s.rodada_inicial + i);
+  const comSinal = (v) => (v === null ? '–' : `<span class="${v > 0 ? 'alta' : v < 0 ? 'baixa' : ''}">${v > 0 ? '+' : ''}${moeda(v)}</span>`);
+  const porRodada = rodadas.length > 1 && rodadas.length <= 8;
+  return `<div class="estreito"><table><thead><tr><th class="n">#</th><th>Time</th>${porRodada ? rodadas.map((r) => `<th class="n">R${r}</th>`).join('') : ''}<th class="n">Valorização</th><th class="n" title="Soma dos pontos no período: é o desempate">Pontos</th></tr></thead><tbody>${s.valorizacao.map((l) =>
+    `<tr class="${estado.meusTimes.has(l.time_id) ? 'meu' : ''}"><td class="n">${l.posicao}</td><td><span class="nome">${texto(s.times[l.time_id]?.nome ?? l.time_id)}</span></td>${porRodada ? l.por_rodada.map((v) => `<td class="n">${comSinal(v)}</td>`).join('') : ''}<td class="n"><b>${comSinal(l.valorizacao)}</b></td><td class="n">${moeda(l.pontos)}</td></tr>`).join('')}</tbody></table>
+    <p class="aviso">Vale a soma, em moedas, do que os titulares do time valorizaram em cada rodada fechada do torneio. Empate: mais pontos no período; depois, sorteio. A rodada em andamento só entra quando fecha.</p></div>`;
 }
 
 async function desenharTorneios() {
-  const lista = torneiosSalvos();
-  const atual = lista.find((t) => t.id === estado.torneio) ?? lista[0];
-  $('lista-de-torneios').innerHTML = lista.map((t) => `<button data-torneio="${texto(t.id)}" class="${t === atual ? 'ativa' : ''}">${texto(t.nome)}</button>`).join('');
-  if (!atual) {
-    $('torneio').innerHTML = '<p class="aviso">Nenhum torneio ainda. Crie um para testar mata-mata, pontos corridos ou copa entre os seus times e os times de teste.</p>';
-    return;
-  }
-  estado.torneio = atual.id;
-  if (inscricoesAbertas(atual)) return desenharInscricoes(atual);
-  let s;
-  try {
-    s = await api('POST', '/torneios/situacao', pedidoDoTorneio(atual));
-  } catch (erro) {
-    $('torneio').innerHTML = `<p class="aviso erro">Não foi possível montar o torneio: ${texto(erro.detalhes?.[0] ?? explicar(erro))}</p><button class="mini" data-excluir-torneio="${texto(atual.id)}">Excluir torneio</button>`;
-    return;
-  }
   estado.meusTimes = new Set(estado.times.map((t) => t.time_id));
-  const situacao = s.campeao ? `Campeão: <b>${texto(s.times[s.campeao].nome)}</b>` : s.rodada_atual < s.rodada_inicial ? 'ainda não começou' : s.parciais ? `rodada ${s.rodada_atual} em andamento, placares parciais em vermelho` : 'em andamento';
+  if (!estado.torneio) return desenharVitrine();
+  let t;
+  try {
+    t = await api('GET', `/torneios/${encodeURIComponent(estado.torneio)}`);
+  } catch (erro) {
+    estado.torneio = null;
+    return desenharVitrine();
+  }
+  $('lista-de-torneios').innerHTML = '<button data-vitrine="1">← Todos os torneios</button>';
+  const cabecalho = `<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px"><h3 style="margin:0;font-size:17px">${texto(t.nome)}</h3><span class="selo ${t.situacao}">${SITUACOES_DO_TORNEIO[t.situacao]}</span><button class="mini" data-copiar-torneio="${texto(t.torneio_id)}" style="margin-left:auto" title="Copia um link que abre este torneio">Copiar link</button>${t.criado_por === dono ? `<button class="mini" data-excluir-torneio="${texto(t.torneio_id)}">Excluir</button>` : ''}</div>
+    <p class="aviso" style="margin-top:0">${etiquetasDoTorneio(t)} ${periodoDoTorneio(t)} · ${t.times.length} time${t.times.length === 1 ? '' : 's'} · criado por ${texto(t.criado_por)}</p>`;
+  if (t.situacao === 'inscricoes' || t.situacao === 'nao_formado') {
+    const inscritos = t.inscritos.map((i) => `<tr class="${estado.meusTimes.has(i.time_id) ? 'meu' : ''}"><td><span class="nome">${texto(i.nome)}</span></td><td class="aviso">${texto(i.dono)}</td><td>${i.escalado ? '<span class="etiqueta">escalado</span>' : '<span class="etiqueta" style="background:#fbe4e2;color:var(--alerta)">não escalado</span>'}</td><td style="text-align:right">${t.inscricoes_abertas && estado.meusTimes.has(i.time_id) ? `<button class="mini" data-retirar-do-torneio="${texto(t.torneio_id)}" data-time="${texto(i.time_id)}">Retirar</button>` : ''}</td></tr>`).join('') || '<tr><td class="aviso">Nenhum time inscrito ainda.</td></tr>';
+    const aviso = t.situacao === 'nao_formado'
+      ? `<p class="aviso erro">O torneio não foi formado: a inscrição fechou sem completar o formato. ${texto(t.problema ?? '')}</p>`
+      : `<p class="aviso">Inscrições abertas até o fechamento do mercado da rodada ${t.rodada_inicial}${t.formato === 'valorizacao' ? '' : '; o sorteio sai nesse fechamento'}.${t.problema ? ` <span class="aviso erro">Ainda não fecha o formato: ${texto(t.problema)}</span>` : ''}</p>`;
+    $('torneio').innerHTML = `${cabecalho}<div class="estreito">${aviso}<div class="vitrine" style="display:flex;gap:6px;align-items:center;max-width:420px;margin-bottom:10px">${inscricaoNoTorneio(t)}</div><div class="aviso erro oculto" data-aviso-do-torneio="${texto(t.torneio_id)}"></div><b>Inscritos</b><table style="margin-top:6px"><tbody>${inscritos}</tbody></table>${t.restricoes ? '<p class="aviso">Torneio com regras de escalação: o time já escalado só entra se a escalação couber nelas; o que ainda não escalou passa a ver no mercado só o que cabe.</p>' : ''}</div>`;
+    return;
+  }
+  const s = t.andamento;
+  const situacao = s.campeao ? `Campeão: <b>${texto(s.times[s.campeao].nome)}</b>` : s.parciais && s.formato !== 'valorizacao' ? `rodada ${s.rodada_atual} em andamento, placares parciais em vermelho` : `rodada ${Math.min(s.rodada_atual, s.rodada_final)} de ${s.rodada_final}`;
   let corpo = '';
-  if (s.formato === 'pontos_corridos') {
+  if (s.formato === 'valorizacao') {
+    corpo = tabelaDeValorizacao(s);
+  } else if (s.formato === 'pontos_corridos') {
     const g = s.grupos[0];
     const rodadas = [...new Set(g.jogos.map((j) => j.rodada))];
     const vista = rodadas.includes(estado.rodadaDoTorneio) ? estado.rodadaDoTorneio : Math.min(Math.max(s.rodada_atual, s.rodada_inicial), s.rodada_final);
@@ -763,28 +759,31 @@ async function desenharTorneios() {
         : '<p class="aviso">Quem perder um duelo da primeira fase entra aqui. A chave sai no fechamento dessa fase.</p>');
     }
   }
-  const regras = REGRAS_DO_TORNEIO.filter(([campo]) => atual.restricoes?.[campo]).map(([campo, , frase]) => `<span class="etiqueta">${frase(atual.restricoes[campo])}</span>`).join(' ');
   const totalFora = Object.values(s.irregulares).reduce((n, times) => n + Object.keys(times).length, 0);
-  const foraDasRegras = totalFora === 0 ? '' : `<details style="margin-bottom:10px"><summary class="aviso erro" style="cursor:pointer">${totalFora} escalaç${totalFora > 1 ? 'ões' : 'ão'} fora das regras do torneio: entra${totalFora > 1 ? 'm' : ''} com zero ponto na rodada</summary>${Object.entries(s.irregulares).map(([rodada, times]) => `<p class="aviso" style="margin:6px 0 0">Rodada ${rodada}: ${Object.entries(times).map(([id, motivos]) => `${texto(s.times[id]?.nome ?? id)} (${motivos.map((m) => IRREGULARIDADES[m] ?? m).join(', ')})`).join('; ')}.</p>`).join('')}</details>`;
-  $('torneio').innerHTML = `<p class="aviso" style="margin-top:0"><span class="etiqueta">${FORMATOS[s.formato]}${atual.returno ? ' · turno e returno' : ''}${atual.repescagem ? ' · com repescagem' : ''}</span> ${regras} ${atual.times.length} times · rodadas ${s.rodada_inicial} a ${s.rodada_final} · ${situacao} <button class="mini" data-copiar-torneio="${texto(atual.id)}" style="margin-left:8px" title="Copia um link que mostra este torneio a outra pessoa">Copiar link</button> <button class="mini" data-excluir-torneio="${texto(atual.id)}">Excluir</button></p>${foraDasRegras}${corpo}<p class="aviso">● marca os seus times. O sorteio sai de um código gravado na criação do torneio e pode ser refeito para conferência.</p>`;
+  const foraDasRegras = totalFora === 0 ? '' : `<details style="margin-bottom:10px"><summary class="aviso erro" style="cursor:pointer">${totalFora} escalaç${totalFora > 1 ? 'ões' : 'ão'} fora das regras do torneio: entra${totalFora > 1 ? 'm' : ''} com zero na rodada</summary>${Object.entries(s.irregulares).map(([rodada, times]) => `<p class="aviso" style="margin:6px 0 0">Rodada ${rodada}: ${Object.entries(times).map(([id, motivos]) => `${texto(s.times[id]?.nome ?? id)} (${motivos.map((m) => IRREGULARIDADES[m] ?? m).join(', ')})`).join('; ')}.</p>`).join('')}</details>`;
+  $('torneio').innerHTML = `${cabecalho}<p class="aviso" style="margin-top:0">${situacao}</p>${foraDasRegras}${corpo}<p class="aviso">● marca os seus times.${s.formato === 'valorizacao' ? '' : ' O sorteio foi feito no fechamento da inscrição.'}</p>`;
 }
 
 async function novoTorneio() {
-  // Participantes possíveis nesta tela: os seus times e os times de teste.
-  const candidatos = await candidatosAoTorneio();
+  const aberta = estado.mercado.rodada_atual + (estado.mercado.status === 'aberto' ? 0 : 1);
+  // Última rodada da temporada: turno e returno entre os clubes.
+  const ultima = Math.max(aberta, (Object.keys(estado.clubes).length - 1) * 2);
   $('torneio-nome').value = '';
-  $('torneio-rodada').value = estado.mercado.rodada_atual + (estado.mercado.status === 'aberto' ? 0 : 1);
-  $('torneio-times').innerHTML = candidatos.map((t) => `<label><input type="checkbox" value="${texto(t.time_id)}" checked> ${texto(t.nome)}${t.meu ? '' : ' <span class="etiqueta">teste</span>'}${t.escalacao ? '' : ' <span class="etiqueta" style="background:#fbe4e2;color:var(--alerta)">não escalado</span>'}</label>`).join('') || '<span class="aviso">Nenhum time disponível.</span>';
-  const marcados = () => [...$('torneio-times').querySelectorAll('input:checked')].map((i) => i.value);
+  $('torneio-rodada').value = aberta;
+  $('torneio-rodada').min = aberta;
   const resumir = () => {
     const formato = $('torneio-formato').value;
     $('torneio-linha-returno').classList.toggle('oculto', formato !== 'pontos_corridos');
     $('torneio-linha-grupos').classList.toggle('oculto', formato !== 'copa');
     $('torneio-linha-repescagem').classList.toggle('oculto', formato !== 'mata_mata');
-    const n = marcados().length;
-    const rodadas = rodadasDoTorneio(formato, n, $('torneio-returno').checked, Math.max(1, Number($('torneio-grupos').value) || 1));
+    $('torneio-linha-rodadas').classList.toggle('oculto', formato !== 'valorizacao');
     const inicio = Number($('torneio-rodada').value);
-    $('torneio-resumo').textContent = typeof rodadas !== 'number' ? `${n} times marcados. ${rodadas} Dá para completar com inscrições até o início.` : `${n} times: ${rodadas} rodada${rodadas > 1 ? 's' : ''}, da ${inicio} à ${inicio + rodadas - 1}. A inscrição fecha e o sorteio vale a partir do fechamento do mercado da rodada ${inicio}.`;
+    if ($('torneio-temporada').checked) $('torneio-rodadas').value = Math.max(1, ultima - inicio + 1);
+    $('torneio-rodadas').disabled = $('torneio-temporada').checked;
+    const n = Math.max(1, Number($('torneio-rodadas').value) || 1);
+    $('torneio-resumo').textContent = formato === 'valorizacao'
+      ? `Vence o time que mais valorizar ${n === 1 ? `na rodada ${inicio}` : `da rodada ${inicio} à ${inicio + n - 1}`}. Inscrição até o fechamento do mercado da rodada ${inicio}.`
+      : `A duração depende de quantos times se inscreverem. A inscrição fecha e o sorteio sai no fechamento do mercado da rodada ${inicio}.`;
   };
   const dialogo = $('dialogo-torneio');
   dialogo.oninput = resumir;
@@ -794,16 +793,18 @@ async function novoTorneio() {
   await new Promise((fechou) => dialogo.addEventListener('close', fechou, { once: true }));
   const nome = $('torneio-nome').value.trim();
   if (dialogo.returnValue !== 'ok' || !nome) return;
+  const formato = $('torneio-formato').value;
   const restricoes = Object.fromEntries(REGRAS_DO_TORNEIO.map(([campo, id]) => [campo, Number($(id).value)]).filter(([, valor]) => valor > 0));
-  const torneio = { ...(Object.keys(restricoes).length ? { restricoes } : {}), repescagem: $('torneio-formato').value === 'mata_mata' && $('torneio-repescagem').checked, id: crypto.randomUUID(), nome, formato: $('torneio-formato').value, times: [], semente: crypto.randomUUID(), rodada_inicial: Number($('torneio-rodada').value), returno: $('torneio-formato').value === 'pontos_corridos' && $('torneio-returno').checked, ...($('torneio-formato').value === 'copa' ? { rodadas_de_grupos: Math.max(1, Number($('torneio-grupos').value) || 1) } : {}) };
-  guardarTorneios([...torneiosSalvos(), torneio]);
-  estado.torneio = torneio.id;
-  // Os marcados entram pela mesma inscrição de depois: quem está escalado fora das regras fica de fora.
-  const recusados = [];
-  for (const id of marcados()) await inscrever(torneio.id, id, true).catch((erro) => recusados.push(`${candidatos.find((t) => t.time_id === id)?.nome ?? id}: ${explicar(erro)}`));
-  await recarregarTimes();
+  const criado = await api('POST', '/torneios', {
+    nome, criado_por: dono, formato, rodada_inicial: Number($('torneio-rodada').value),
+    ...(formato === 'valorizacao' ? { rodadas: Math.max(1, Number($('torneio-rodadas').value) || 1) } : {}),
+    ...(formato === 'copa' ? { rodadas_de_grupos: Math.max(1, Number($('torneio-grupos').value) || 1) } : {}),
+    returno: formato === 'pontos_corridos' && $('torneio-returno').checked,
+    repescagem: formato === 'mata_mata' && $('torneio-repescagem').checked,
+    ...(Object.keys(restricoes).length ? { restricoes } : {}),
+  });
+  estado.torneio = criado.torneio_id;
   await desenharTorneios();
-  if (recusados.length) alert(`Não entraram, porque a escalação atual está fora das regras do torneio:\n\n${recusados.join('\n')}`);
 }
 
 const DESENHO = { escalacao: redesenhar, parciais: desenharParciais, ranking: desenharRanking, torneios: desenharTorneios, partidas: desenharPartidas };
@@ -830,27 +831,28 @@ document.addEventListener('click', (evento) => {
   const e = estado.edicao;
   if (d.aba) return abrirAba(d.aba);
   if (d.torneio) { estado.torneio = d.torneio; estado.rodadaDoTorneio = null; return desenharTorneios(); }
-  if (d.novoTorneio) return novoTorneio().catch((erro) => alert(explicar(erro)));
-  if (d.copiarTorneio) {
-    const t = torneiosSalvos().find((x) => x.id === d.copiarTorneio);
-    return navigator.clipboard.writeText(linkDoTorneio(t)).then(() => { evento.target.textContent = 'Link copiado'; }, () => prompt('Copie o link do torneio:', linkDoTorneio(t)));
-  }
+  if (d.vitrine) { estado.torneio = null; return desenharTorneios(); }
+  if (d.novoTorneio) return novoTorneio().catch((erro) => alert(`Não foi possível criar o torneio: ${explicar(erro)}`));
+  if (d.copiarTorneio) return navigator.clipboard.writeText(linkDoTorneio(d.copiarTorneio)).then(() => { evento.target.textContent = 'Link copiado'; }, () => prompt('Copie o link do torneio:', linkDoTorneio(d.copiarTorneio)));
   if (d.excluirTorneio) {
-    if (!confirm('Excluir este torneio de teste? Ele só existe neste navegador.')) return;
-    const excluido = torneiosSalvos().find((t) => t.id === d.excluirTorneio);
-    guardarTorneios(torneiosSalvos().filter((t) => t.id !== d.excluirTorneio));
+    if (!confirm('Excluir este torneio? Ele some da vitrine para todos.')) return;
     estado.torneio = null;
-    // Sem o torneio, os times dele ficam só com os limites dos outros torneios em que estão.
-    const restantes = torneiosSalvos();
-    return Promise.all((excluido?.restricoes ? excluido.times : []).map((id) => api('PATCH', `/times/${encodeURIComponent(id)}`, { limites: limitesCombinados(id, restantes) }).catch(() => null))).then(recarregarTimes).then(desenharTorneios);
+    return api('DELETE', `/torneios/${encodeURIComponent(d.excluirTorneio)}`).then(recarregarTimes).then(desenharTorneios, (erro) => alert(explicar(erro)));
   }
-  if (d.inscreverNoTorneio) {
-    const id = $('time-a-inscrever').value;
-    return inscrever(estado.torneio, id).then(recarregarTimes).then(desenharTorneios, (erro) => {
-      $('aviso-da-inscricao').innerHTML = `<span class="aviso erro">Não foi possível inscrever: ${texto(explicar(erro))}. Ajuste a escalação do time e inscreva de novo.</span>`;
+  if (d.inscreverNoTorneio || d.retirarDoTorneio) {
+    const id = d.inscreverNoTorneio ?? d.retirarDoTorneio;
+    const pedido = d.inscreverNoTorneio
+      ? api('POST', `/torneios/${encodeURIComponent(id)}/inscricoes`, { time_id: document.querySelector(`[data-time-para="${CSS.escape(id)}"]`).value })
+      : api('DELETE', `/torneios/${encodeURIComponent(id)}/inscricoes/${encodeURIComponent(d.time)}`);
+    // Inscrever ou retirar muda os limites do time: recarrega os times antes de redesenhar.
+    return pedido.then(recarregarTimes).then(desenharTorneios, (erro) => {
+      const aviso = document.querySelector(`[data-aviso-do-torneio="${CSS.escape(id)}"]`);
+      const frase = erro.message === 'escalacao_invalida' ? `A escalação atual do time está fora das regras do torneio: ${explicar(erro)}. Ajuste a escalação e inscreva de novo.` : `Não foi possível: ${explicar(erro)}.`;
+      if (!aviso) return alert(frase);
+      aviso.textContent = frase;
+      aviso.classList.remove('oculto');
     });
   }
-  if (d.retirarDoTorneio) return retirar(estado.torneio, d.retirarDoTorneio).then(recarregarTimes).then(desenharTorneios);
   if (d.abrirTime) {
     usarTime(estado.times.find((t) => t.time_id === d.abrirTime));
     localStorage.setItem('r10_time', estado.time.time_id);

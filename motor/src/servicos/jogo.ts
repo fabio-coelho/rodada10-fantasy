@@ -6,6 +6,7 @@ import type {
   EscalacaoDaRodada,
   EscalacaoSalva,
   EtiquetaDeTime,
+  FormatoDeTorneio,
   LimitesDeEscalacao,
   Mercado,
   PartidaSalva,
@@ -13,12 +14,14 @@ import type {
   PontuacoesDaRodada,
   StatusDoAtleta,
   Time,
+  TorneioSalvo,
   PapelNoJogo,
 } from '../armazenamento/armazenamento.ts';
 import { custoDaEscalacao, PATRIMONIO_INICIAL, validarEscalacao, type Escalacao } from '../regras/escalacao.ts';
 import { MULTIPLICADOR_DO_CAPITAO, pontuarTime, type DesempenhoNaRodada, type PontuacaoDoTime } from '../regras/time.ts';
 import {
   classificar,
+  embaralhar,
   fasesDoMataMata,
   rodadasDaCopa,
   rodadasDosPontosCorridos,
@@ -47,9 +50,14 @@ export type CodigoDeErro =
   | 'escalacao_invalida'
   | 'sem_escalacao_na_rodada'
   | 'torneio_invalido'
+  | 'torneio_inexistente'
+  | 'inscricoes_encerradas'
   | 'rodada_incompleta';
 
-export type FormatoDeTorneio = 'mata_mata' | 'pontos_corridos' | 'copa';
+export type { FormatoDeTorneio };
+/** Torneio de valorização: no máximo este número de rodadas. */
+export const MAXIMO_DE_RODADAS_DE_VALORIZACAO = 60;
+export const MAXIMO_DE_TIMES_NO_TORNEIO = 1024;
 
 /** O torneio como o site o guarda: quem participa, quando começa e a semente do sorteio. */
 export interface PedidoDeTorneio {
@@ -63,7 +71,31 @@ export interface PedidoDeTorneio {
   rodadasDeGrupos?: number;
   /** Só no mata-mata: chave paralela para quem perde na primeira fase. */
   repescagem?: boolean;
+  /** Só no torneio de valorização: quantas rodadas dura (padrão 1). */
+  rodadas?: number;
   restricoes?: RestricoesDoTorneio;
+}
+
+/** Linha da classificação de um torneio de valorização. */
+export interface LinhaDeValorizacao {
+  timeId: string;
+  /** Soma, em moedas, do que os titulares do time valorizaram nas rodadas fechadas do torneio. */
+  valorizacao: number;
+  /** Soma dos pontos nas mesmas rodadas: é o primeiro desempate. */
+  pontos: number;
+  /** Valorização em cada rodada do torneio; null enquanto a rodada não fecha. */
+  porRodada: (number | null)[];
+}
+
+/** O torneio guardado e o que a vitrine precisa saber dele. */
+export interface TorneioDaVitrine {
+  torneio: TorneioSalvo;
+  inscricoesAbertas: boolean;
+  /** null se, com os inscritos de agora, o formato não fecha. */
+  rodadaFinal: number | null;
+  /** Por que o formato não fecha com os inscritos de agora. */
+  problema?: string;
+  situacao: 'inscricoes' | 'em_andamento' | 'encerrado' | 'nao_formado';
 }
 
 /**
@@ -128,6 +160,8 @@ export interface SituacaoDoTorneio {
   }[];
   /** Só na copa: as rodadas da fase de grupos. */
   rodadasDeGrupos?: number[];
+  /** Só no torneio de valorização: a classificação, do primeiro ao último. */
+  valorizacao?: LinhaDeValorizacao[];
   campeao?: string;
 }
 
@@ -426,15 +460,17 @@ export class Jogo {
     const time = await this.time(timeId);
 
     const escalacao = await this.#resolver(pedido);
+    // Os limites gravados no time e os dos torneios guardados aqui em que ele está inscrito.
+    const limites = maisApertado([time.limites, ...(await this.#torneiosEmVigor(mercado)).filter((t) => t.timeIds.includes(time.id)).map((t) => t.restricoes)]);
     // Com teto de torneio, é o teto que o time pode gastar, e não o patrimônio.
-    const comTeto = time.limites?.tetoDeCusto !== undefined;
+    const comTeto = limites?.tetoDeCusto !== undefined;
     const erros = validarEscalacao(escalacao, comTeto ? Infinity : time.patrimonio);
     if (erros.length > 0) throw new ErroDeJogo('escalacao_invalida', erros);
-    if (time.limites) {
-      const clubes = time.limites.maximoPorClube
+    if (limites) {
+      const clubes = limites.maximoPorClube
         ? new Map((await this.#arm.atletasPorId(this.competicao, [...pedido.titulares, ...(pedido.reservas ?? [])])).map((a) => [a.id, a.clubeId]))
         : null;
-      const fora = irregularidades(escalacao, time.limites, (id) => clubes?.get(id));
+      const fora = irregularidades(escalacao, limites, (id) => clubes?.get(id));
       if (fora.length > 0) throw new ErroDeJogo('escalacao_invalida', fora);
     }
 
@@ -613,7 +649,9 @@ export class Jogo {
     if (desconhecidos.length > 0) throw new ErroDeJogo('time_inexistente', desconhecidos.slice(0, 5));
 
     let rodadas: number;
-    let montar: (consulta: Consulta) => Pick<SituacaoDoTorneio, 'mataMata' | 'repescagem' | 'grupos' | 'campeao' | 'rodadasDeGrupos'>;
+    // Quanto cada time valorizou em cada rodada fechada (rodada|time). Preenchido adiante, antes de montar.
+    const ganhos = new Map<string, number>();
+    let montar: (consulta: Consulta) => Pick<SituacaoDoTorneio, 'mataMata' | 'repescagem' | 'grupos' | 'campeao' | 'rodadasDeGrupos' | 'valorizacao'>;
     const comPlacar = (jogos: readonly JogoDoTorneio[], consulta: Consulta): JogoComPlacar[] =>
       jogos.map((j) => {
         const rodada = pedido.rodadaInicial + j.rodada - 1;
@@ -631,6 +669,29 @@ export class Jogo {
             campeao: mataMata.campeao,
             ...(pedido.repescagem ? { repescagem: situacaoDaRepescagem(mataMata, consulta, pedido.semente) } : {}),
           };
+        };
+      } else if (pedido.formato === 'valorizacao') {
+        const duracao = pedido.rodadas ?? 1;
+        if (!Number.isInteger(duracao) || duracao < 1 || duracao > MAXIMO_DE_RODADAS_DE_VALORIZACAO) {
+          throw new Error(`O torneio de valorização dura de 1 a ${MAXIMO_DE_RODADAS_DE_VALORIZACAO} rodadas.`);
+        }
+        if (new Set(ids).size !== ids.length) throw new Error('Há time repetido no torneio.');
+        if (ids.length < 2) throw new Error('O torneio de valorização precisa de pelo menos 2 times.');
+        rodadas = duracao;
+        // Empate total (valorização e pontos): vale a ordem sorteada.
+        const sorteio = new Map(embaralhar(ids, pedido.semente).map((id, i) => [id, i]));
+        montar = (consulta) => {
+          const linhas: LinhaDeValorizacao[] = ids.map((timeId) => {
+            const porRodada = [...Array(duracao).keys()].map((i) => ganhos.get(`${pedido.rodadaInicial + i}|${timeId}`) ?? null);
+            return {
+              timeId,
+              valorizacao: arredondar(porRodada.reduce<number>((soma, v) => soma + (v ?? 0), 0)),
+              pontos: arredondar([...Array(duracao).keys()].reduce((soma, i) => soma + (consulta(timeId, pedido.rodadaInicial + i)?.pontos ?? 0), 0)),
+              porRodada,
+            };
+          });
+          linhas.sort((a, b) => b.valorizacao - a.valorizacao || b.pontos - a.pontos || sorteio.get(a.timeId)! - sorteio.get(b.timeId)!);
+          return { valorizacao: linhas, campeao: mercado.rodada > pedido.rodadaInicial + duracao - 1 ? linhas[0].timeId : undefined };
         };
       } else if (pedido.formato === 'pontos_corridos') {
         const jogos = sortearTabela(ids, pedido.semente, pedido.returno ?? false);
@@ -691,9 +752,13 @@ export class Jogo {
       const congeladas = (await this.#arm.escalacoesDaRodada(this.competicao, rodada)).filter((c) => noTorneio.has(c.timeId));
       if (mercado.rodada > rodada) {
         // Rodada fechada. Quem não estava escalado disputa com zero e perde qualquer desempate por custo.
-        for (const id of ids) fechadas.set(`${rodada}|${id}`, { pontos: 0, pontosDoCapitao: 0, custo: Infinity });
+        for (const id of ids) {
+          fechadas.set(`${rodada}|${id}`, { pontos: 0, pontosDoCapitao: 0, custo: Infinity });
+          ganhos.set(`${rodada}|${id}`, 0);
+        }
         for (const c of congeladas) {
           if (irregular(rodada, c)) continue;
+          ganhos.set(`${rodada}|${c.timeId}`, c.valorizacao ?? 0);
           const doCapitao = c.pontuacao?.pontosPorAtleta[c.escalacao.capitaoId] ?? 0;
           fechadas.set(`${rodada}|${c.timeId}`, {
             pontos: c.pontuacao?.total ?? 0,
@@ -719,6 +784,165 @@ export class Jogo {
       irregulares,
       ...montar((timeId, rodada) => fechadas.get(`${rodada}|${timeId}`)),
     };
+  }
+
+  // ---- Torneios guardados no motor: a vitrine ----
+
+  #inscricoesAbertas(torneio: TorneioSalvo, mercado: Mercado): boolean {
+    return mercado.rodada < torneio.rodadaInicial || (mercado.rodada === torneio.rodadaInicial && mercado.status === 'aberto');
+  }
+
+  #pedidoDe(torneio: TorneioSalvo, semente: string): PedidoDeTorneio {
+    return {
+      formato: torneio.formato,
+      timeIds: torneio.timeIds,
+      semente,
+      rodadaInicial: torneio.rodadaInicial,
+      ...(torneio.rodadas !== undefined ? { rodadas: torneio.rodadas } : {}),
+      ...(torneio.returno ? { returno: true } : {}),
+      ...(torneio.repescagem ? { repescagem: true } : {}),
+      ...(torneio.rodadasDeGrupos !== undefined ? { rodadasDeGrupos: torneio.rodadasDeGrupos } : {}),
+      ...(torneio.restricoes ? { restricoes: torneio.restricoes } : {}),
+    };
+  }
+
+  #daVitrine(torneio: TorneioSalvo, mercado: Mercado): TorneioDaVitrine {
+    const abertas = this.#inscricoesAbertas(torneio, mercado);
+    const duracao = duracaoDoTorneio(torneio);
+    const rodadaFinal = typeof duracao === 'number' ? torneio.rodadaInicial + duracao - 1 : null;
+    return {
+      torneio,
+      inscricoesAbertas: abertas,
+      rodadaFinal,
+      ...(typeof duracao === 'string' ? { problema: duracao } : {}),
+      situacao: abertas ? 'inscricoes' : rodadaFinal === null ? 'nao_formado' : mercado.rodada > rodadaFinal ? 'encerrado' : 'em_andamento',
+    };
+  }
+
+  /** Torneios cujas regras de escalação ainda valem: com inscrição aberta ou em andamento. */
+  async #torneiosEmVigor(mercado: Mercado): Promise<TorneioSalvo[]> {
+    return (await this.#arm.torneios(this.competicao)).filter((t) => {
+      const situacao = this.#daVitrine(t, mercado).situacao;
+      return t.restricoes && (situacao === 'inscricoes' || situacao === 'em_andamento');
+    });
+  }
+
+  /**
+   * Os limites de escalação que valem para cada time agora: os gravados no
+   * time e os dos torneios em vigor em que ele está inscrito; de cada regra,
+   * o mais apertado. Time sem limite não aparece.
+   */
+  async limitesEmVigor(times: readonly Time[]): Promise<Map<string, LimitesDeEscalacao>> {
+    const emVigor = await this.#torneiosEmVigor(await this.mercado());
+    const limites = new Map<string, LimitesDeEscalacao>();
+    for (const time of times) {
+      const doTime = maisApertado([time.limites, ...emVigor.filter((t) => t.timeIds.includes(time.id)).map((t) => t.restricoes)]);
+      if (doTime) limites.set(time.id, doTime);
+    }
+    return limites;
+  }
+
+  async #torneioSalvo(id: string): Promise<TorneioSalvo> {
+    const torneio = await this.#arm.torneio(id);
+    if (!torneio || torneio.competicao !== this.competicao) throw new ErroDeJogo('torneio_inexistente');
+    return torneio;
+  }
+
+  /** Cria um torneio sem inscritos. A rodada de início precisa estar com a inscrição ainda aberta. */
+  async criarTorneio(
+    dados: Pick<TorneioSalvo, 'nome' | 'criadoPor' | 'formato' | 'rodadaInicial' | 'rodadas' | 'returno' | 'repescagem' | 'rodadasDeGrupos' | 'restricoes'>,
+  ): Promise<TorneioDaVitrine> {
+    const mercado = await this.mercado();
+    const torneio: TorneioSalvo = {
+      id: randomUUID(),
+      competicao: this.competicao,
+      nome: dados.nome,
+      criadoPor: dados.criadoPor,
+      criadoEm: new Date().toISOString(),
+      formato: dados.formato,
+      rodadaInicial: dados.rodadaInicial,
+      ...(dados.formato === 'valorizacao' ? { rodadas: dados.rodadas ?? 1 } : {}),
+      ...(dados.formato === 'pontos_corridos' && dados.returno ? { returno: true } : {}),
+      ...(dados.formato === 'mata_mata' && dados.repescagem ? { repescagem: true } : {}),
+      ...(dados.formato === 'copa' ? { rodadasDeGrupos: dados.rodadasDeGrupos ?? 1 } : {}),
+      ...(dados.restricoes && Object.keys(dados.restricoes).length > 0 ? { restricoes: dados.restricoes } : {}),
+      timeIds: [],
+    };
+    if (!this.#inscricoesAbertas(torneio, mercado)) throw new ErroDeJogo('torneio_invalido', ['A rodada de início já está com o mercado fechado.']);
+    const duracao = torneio.rodadas ?? torneio.rodadasDeGrupos ?? 1;
+    if (!Number.isInteger(duracao) || duracao < 1 || duracao > MAXIMO_DE_RODADAS_DE_VALORIZACAO) {
+      throw new ErroDeJogo('torneio_invalido', [`O número de rodadas vai de 1 a ${MAXIMO_DE_RODADAS_DE_VALORIZACAO}.`]);
+    }
+    await this.#arm.salvarTorneio(torneio);
+    return this.#daVitrine(torneio, mercado);
+  }
+
+  async torneiosDaVitrine(): Promise<TorneioDaVitrine[]> {
+    const mercado = await this.mercado();
+    return (await this.#arm.torneios(this.competicao))
+      .sort((a, b) => a.criadoEm.localeCompare(b.criadoEm))
+      .map((t) => this.#daVitrine(t, mercado));
+  }
+
+  /**
+   * Inscreve o time, até o fechamento do mercado da rodada de início. Se o
+   * torneio tem regras e o time já está escalado fora delas, recusa.
+   */
+  async inscreverNoTorneio(torneioId: string, timeId: string): Promise<TorneioDaVitrine> {
+    const mercado = await this.mercado();
+    const torneio = await this.#torneioSalvo(torneioId);
+    const time = await this.time(timeId);
+    if (!this.#inscricoesAbertas(torneio, mercado)) throw new ErroDeJogo('inscricoes_encerradas');
+    if (!torneio.timeIds.includes(timeId)) {
+      if (torneio.timeIds.length >= MAXIMO_DE_TIMES_NO_TORNEIO) throw new ErroDeJogo('torneio_invalido', ['O torneio está cheio.']);
+      if (torneio.restricoes && time.escalacao) {
+        const fora = await this.#foraDosLimites(time.escalacao, torneio.restricoes);
+        if (fora.length > 0) throw new ErroDeJogo('escalacao_invalida', fora);
+      }
+      torneio.timeIds.push(timeId);
+      await this.#arm.salvarTorneio(torneio);
+    }
+    return this.#daVitrine(torneio, mercado);
+  }
+
+  async retirarDoTorneio(torneioId: string, timeId: string): Promise<TorneioDaVitrine> {
+    const mercado = await this.mercado();
+    const torneio = await this.#torneioSalvo(torneioId);
+    if (!this.#inscricoesAbertas(torneio, mercado)) throw new ErroDeJogo('inscricoes_encerradas');
+    torneio.timeIds = torneio.timeIds.filter((id) => id !== timeId);
+    await this.#arm.salvarTorneio(torneio);
+    return this.#daVitrine(torneio, mercado);
+  }
+
+  async excluirTorneio(torneioId: string): Promise<void> {
+    await this.#torneioSalvo(torneioId);
+    await this.#arm.excluirTorneio(torneioId);
+  }
+
+  /**
+   * O torneio guardado, seus inscritos e, fechada a inscrição, a situação. É
+   * no primeiro pedido depois do fechamento que a semente do sorteio é gerada.
+   */
+  async torneioDaVitrine(torneioId: string): Promise<
+    TorneioDaVitrine & { inscritos: { timeId: string; nome: string; dono: string; escalado: boolean }[]; andamento: SituacaoDoTorneio | null }
+  > {
+    const mercado = await this.mercado();
+    const torneio = await this.#torneioSalvo(torneioId);
+    const daVitrine = this.#daVitrine(torneio, mercado);
+    const cadastrados = new Map((await this.#arm.times(this.competicao)).map((t) => [t.id, t]));
+    const inscritos = torneio.timeIds.flatMap((id) => {
+      const t = cadastrados.get(id);
+      return t ? [{ timeId: id, nome: t.nome, dono: t.dono, escalado: t.escalacao !== null }] : [];
+    });
+    let andamento: SituacaoDoTorneio | null = null;
+    if (daVitrine.situacao === 'em_andamento' || daVitrine.situacao === 'encerrado') {
+      if (!torneio.semente) {
+        torneio.semente = randomUUID();
+        await this.#arm.salvarTorneio(torneio);
+      }
+      andamento = await this.torneio(this.#pedidoDe(torneio, torneio.semente));
+    }
+    return { ...daVitrine, inscritos, andamento };
   }
 
   /** Pontuações dos atletas numa rodada, ou null se ainda não há nenhuma. */
@@ -856,6 +1080,40 @@ export class Jogo {
       reservas: reservas.map(daTabela),
       reservaDeLuxoId: pedido.reservaDeLuxoId,
     };
+  }
+}
+
+/** De cada regra, o limite mais apertado; undefined se não há nenhum. */
+function maisApertado(lista: readonly (LimitesDeEscalacao | undefined)[]): LimitesDeEscalacao | undefined {
+  const limites: LimitesDeEscalacao = {};
+  for (const l of lista) {
+    for (const campo of ['tetoDeCusto', 'maximoPorClube', 'precoMaximoPorAtleta'] as const) {
+      if (l?.[campo] !== undefined) limites[campo] = Math.min(limites[campo] ?? Infinity, l[campo]);
+    }
+  }
+  return Object.keys(limites).length > 0 ? limites : undefined;
+}
+
+/** Quantas rodadas o torneio dura com os inscritos de agora, ou por que o formato não fecha. */
+export function duracaoDoTorneio(t: Pick<TorneioSalvo, 'formato' | 'timeIds' | 'rodadas' | 'returno' | 'rodadasDeGrupos'>): number | string {
+  const n = t.timeIds.length;
+  try {
+    if (t.formato === 'valorizacao') {
+      if (n < 2) throw new Error('O torneio de valorização precisa de pelo menos 2 times.');
+      return t.rodadas ?? 1;
+    }
+    if (t.formato === 'mata_mata') {
+      sortearChave(t.timeIds, 'x');
+      return fasesDoMataMata(n);
+    }
+    if (t.formato === 'pontos_corridos') {
+      sortearTabela(t.timeIds, 'x', t.returno ?? false);
+      return rodadasDosPontosCorridos(n, t.returno ?? false);
+    }
+    sortearCopa(t.timeIds, 'x');
+    return rodadasDaCopa(n, t.rodadasDeGrupos ?? 1);
+  } catch (erro) {
+    return erro instanceof Error ? erro.message : String(erro);
   }
 }
 

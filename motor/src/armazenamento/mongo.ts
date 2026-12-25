@@ -8,6 +8,7 @@ import type {
   PartidasDaRodada,
   PontuacoesDaRodada,
   Time,
+  TorneioSalvo,
 } from './armazenamento.ts';
 
 type Doc<T> = T & { _id: string };
@@ -56,6 +57,7 @@ export class ArmazenamentoMongo implements Armazenamento {
   get #pontuacoes() { return this.#db.collection<Doc<PontuacoesDaRodada>>('pontuacoes'); }
   get #clubes() { return this.#db.collection<Doc<Clube>>('clubes'); }
   get #partidas() { return this.#db.collection<Doc<PartidasDaRodada>>('partidas'); }
+  get #torneios() { return this.#db.collection<Doc<TorneioSalvo>>('torneios'); }
 
   async #criarIndices(): Promise<void> {
     await this.#atletas.createIndex({ competicao: 1 });
@@ -63,6 +65,7 @@ export class ArmazenamentoMongo implements Armazenamento {
     await this.#times.createIndex({ dono: 1 });
     await this.#escalacoes.createIndex({ competicao: 1, rodada: 1 });
     await this.#clubes.createIndex({ competicao: 1 });
+    await this.#torneios.createIndex({ competicao: 1 });
   }
 
   async #gravarVarios<T extends object>(colecao: Collection<Doc<T>>, docs: readonly T[], id: (doc: T) => string) {
@@ -126,6 +129,19 @@ export class ArmazenamentoMongo implements Armazenamento {
   }
   salvarClubes(clubes: readonly Clube[]) {
     return this.#gravarVarios(this.#clubes, clubes, (c) => `${c.competicao}:${c.id}`);
+  }
+
+  async torneio(id: string) {
+    return semId(await this.#torneios.findOne({ _id: id }));
+  }
+  async torneios(competicao: string) {
+    return (await this.#torneios.find({ competicao }).toArray()).map((d) => semId(d)!);
+  }
+  salvarTorneio(torneio: TorneioSalvo) {
+    return this.#gravarVarios(this.#torneios, [torneio], (t) => t.id);
+  }
+  async excluirTorneio(id: string) {
+    await this.#torneios.deleteOne({ _id: id });
   }
 
   async partidas(competicao: string, rodada: number) {

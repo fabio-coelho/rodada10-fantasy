@@ -1,12 +1,21 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
-import { ETIQUETAS_DE_TIME, type AtletaDoMercado, type EtiquetaDeTime, type Time } from '../armazenamento/armazenamento.ts';
+import { ETIQUETAS_DE_TIME, type AtletaDoMercado, type EtiquetaDeTime, type LimitesDeEscalacao, type Time } from '../armazenamento/armazenamento.ts';
 import { ESQUEMAS } from '../regras/escalacao.ts';
 import type { Posicao } from '../regras/tipos.ts';
 import { minimoParaValorizar } from '../regras/valorizacao.ts';
 import type { Duelo, Linha, SituacaoDaChave } from '../regras/torneios.ts';
-import { ErroDeJogo, type CodigoDeErro, type FormatoDeTorneio, type Jogo, type RestricoesDoTorneio } from '../servicos/jogo.ts';
+import {
+  ErroDeJogo,
+  MAXIMO_DE_TIMES_NO_TORNEIO,
+  type CodigoDeErro,
+  type FormatoDeTorneio,
+  type Jogo,
+  type RestricoesDoTorneio,
+  type SituacaoDoTorneio,
+  type TorneioDaVitrine,
+} from '../servicos/jogo.ts';
 
 /**
  * API HTTP do motor, para ser chamada pelo servidor do Rodada10 (não pelo
@@ -36,6 +45,16 @@ import { ErroDeJogo, type CodigoDeErro, type FormatoDeTorneio, type Jogo, type R
  *   GET  /times/:id/rodadas            rodadas em que o time esteve escalado, com a pontuação de cada uma
  *   GET  /times/:id/rodadas/:rodada
  *
+ * Torneios guardados no motor (a vitrine da tela de teste; o site pode usar os seus e só pedir /torneios/situacao):
+ *   GET    /torneios                          todos, com situação: inscricoes | em_andamento | encerrado | nao_formado
+ *   POST   /torneios                          { nome, criado_por, formato, rodada_inicial, rodadas?, returno?, repescagem?,
+ *                                               rodadas_de_grupos?, restricoes? }   formato: mata_mata | pontos_corridos | copa | valorizacao
+ *   GET    /torneios/:id                      definição, inscritos e, fechada a inscrição, o andamento
+ *   DELETE /torneios/:id
+ *   POST   /torneios/:id/inscricoes           { time_id }   até o fechamento do mercado da rodada de início; 422 se o
+ *                                             time já está escalado fora das regras do torneio
+ *   DELETE /torneios/:id/inscricoes/:time_id
+ *
  * Fechar mercado e fechar rodada não ficam na API: são tarefas agendadas.
  */
 
@@ -53,10 +72,11 @@ const HTTP_DO_ERRO: Record<CodigoDeErro, number> = {
   atleta_inativo: 422,
   escalacao_invalida: 422,
   torneio_invalido: 422,
+  torneio_inexistente: 404,
+  inscricoes_encerradas: 409,
 };
 
-const FORMATOS_DE_TORNEIO: readonly FormatoDeTorneio[] = ['mata_mata', 'pontos_corridos', 'copa'];
-const MAXIMO_DE_TIMES_NO_TORNEIO = 1024;
+const FORMATOS_DE_TORNEIO: readonly FormatoDeTorneio[] = ['mata_mata', 'pontos_corridos', 'copa', 'valorizacao'];
 
 const dueloDaApi = (d: Duelo) => ({
   // null numa das posições é folga; ausente é "a definir pelo duelo anterior".
@@ -86,6 +106,55 @@ function restricoesDoTorneio(valor: unknown, campo = 'restricoes'): RestricoesDo
   }
   return restricoes;
 }
+const situacaoDaApi = (t: SituacaoDoTorneio) => ({
+  formato: t.formato,
+  rodada_inicial: t.rodadaInicial,
+  rodada_final: t.rodadaFinal,
+  rodada_atual: t.rodadaAtual,
+  campeao: t.campeao ?? null,
+  times: t.times,
+  parciais: t.parciais,
+  ...(t.rodadasDeGrupos ? { rodadas_de_grupos: t.rodadasDeGrupos } : {}),
+  ...(t.grupos
+    ? {
+        grupos: t.grupos.map((g) => ({
+          times: g.timeIds,
+          completa: g.classificacao.completa,
+          classificacao: g.classificacao.linhas.map(linhaDaApi),
+          ...(g.pontosPorRodada ? { pontos_por_rodada: g.pontosPorRodada } : {}),
+          jogos: g.jogos.map((j) => ({ rodada: j.rodada, a: j.a, b: j.b, pontos_a: j.pontosA ?? null, pontos_b: j.pontosB ?? null })),
+        })),
+      }
+    : {}),
+  irregulares: t.irregulares,
+  ...(t.mataMata ? { mata_mata: chaveDaApi(t.mataMata) } : {}),
+  // Ausente: o torneio não tem repescagem. null: ela espera o fim da primeira fase.
+  ...(t.repescagem !== undefined ? { repescagem: t.repescagem && { campeao: t.repescagem.campeao ?? null, ...chaveDaApi(t.repescagem) } } : {}),
+  ...(t.valorizacao
+    ? { valorizacao: t.valorizacao.map((l, i) => ({ posicao: i + 1, time_id: l.timeId, valorizacao: l.valorizacao, pontos: l.pontos, por_rodada: l.porRodada })) }
+    : {}),
+});
+const limitesDaApi = (l: LimitesDeEscalacao | undefined) =>
+  l ? { teto_de_custo: l.tetoDeCusto ?? null, maximo_por_clube: l.maximoPorClube ?? null, preco_maximo_por_atleta: l.precoMaximoPorAtleta ?? null } : null;
+const torneioDaApi = (v: TorneioDaVitrine) => ({
+  torneio_id: v.torneio.id,
+  nome: v.torneio.nome,
+  criado_por: v.torneio.criadoPor,
+  formato: v.torneio.formato,
+  rodada_inicial: v.torneio.rodadaInicial,
+  // null enquanto o número de inscritos não fecha o formato; "problema" diz por quê.
+  rodada_final: v.rodadaFinal,
+  problema: v.problema ?? null,
+  rodadas: v.torneio.rodadas ?? null,
+  returno: v.torneio.returno ?? false,
+  repescagem: v.torneio.repescagem ?? false,
+  rodadas_de_grupos: v.torneio.rodadasDeGrupos ?? null,
+  restricoes: limitesDaApi(v.torneio.restricoes),
+  times: v.torneio.timeIds,
+  inscricoes_abertas: v.inscricoesAbertas,
+  // inscricoes | em_andamento | encerrado | nao_formado
+  situacao: v.situacao,
+});
 const linhaDaApi = (l: Linha, i: number) => ({
   posicao: i + 1,
   time_id: l.timeId,
@@ -128,15 +197,14 @@ const atletaDoMercado = (a: AtletaDoMercado) => ({
   status_ate: a.status?.ate ?? null,
 });
 
-const timeDaApi = (t: Time) => ({
+const timeDaApi = (t: Time, limites: LimitesDeEscalacao | undefined = t.limites) => ({
   time_id: t.id,
   dono: t.dono,
   nome: t.nome,
   etiqueta: t.etiqueta ?? null,
   // Limites de escalação vindos dos torneios do time, ou null.
-  limites: t.limites
-    ? { teto_de_custo: t.limites.tetoDeCusto ?? null, maximo_por_clube: t.limites.maximoPorClube ?? null, preco_maximo_por_atleta: t.limites.precoMaximoPorAtleta ?? null }
-    : null,
+  // Os gravados no time e os dos torneios em vigor em que ele está inscrito; de cada regra, o mais apertado.
+  limites: limitesDaApi(limites),
   patrimonio: t.patrimonio,
   escalacao: t.escalacao && {
     esquema: t.escalacao.esquema,
@@ -188,7 +256,9 @@ function rodadaDaConsulta(url: URL): number | null {
 
 async function rotear(jogo: Jogo, metodo: string, url: URL, req: IncomingMessage): Promise<[number, unknown]> {
   const partes = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
-  const rota = `${metodo} /${partes.map((p, i) => (partes[0] === 'times' && (i === 1 || i === 3) ? ':x' : p)).join('/')}`;
+  const comId = partes[0] === 'times' || (partes[0] === 'torneios' && partes[1] !== 'situacao');
+  const rota = `${metodo} /${partes.map((p, i) => (comId && (i === 1 || i === 3) ? ':x' : p)).join('/')}`;
+  const umTime = async (t: Time) => timeDaApi(t, (await jogo.limitesEmVigor([t])).get(t.id));
 
   switch (rota) {
     case 'GET /mercado/status': {
@@ -319,50 +389,76 @@ async function rotear(jogo: Jogo, metodo: string, url: URL, req: IncomingMessage
         repescagem: corpo.repescagem === true,
         restricoes: restricoesDoTorneio(corpo.restricoes),
         ...(corpo.rodadas_de_grupos !== undefined ? { rodadasDeGrupos: Number(corpo.rodadas_de_grupos) } : {}),
+        ...(corpo.rodadas !== undefined ? { rodadas: Number(corpo.rodadas) } : {}),
       });
+      return [200, situacaoDaApi(t)];
+    }
+    case 'GET /torneios':
+      return [200, { torneios: (await jogo.torneiosDaVitrine()).map(torneioDaApi) }];
+    case 'POST /torneios': {
+      const corpo = await corpoJson(req);
+      const formato = corpo.formato as FormatoDeTorneio;
+      if (!FORMATOS_DE_TORNEIO.includes(formato)) throw new ErroHttp(400, 'campo_invalido: formato');
+      const rodadaInicial = Number(corpo.rodada_inicial);
+      if (!Number.isInteger(rodadaInicial) || rodadaInicial < 1) throw new ErroHttp(400, 'campo_invalido: rodada_inicial');
+      const inteiro = (campo: string): number | undefined => {
+        if (corpo[campo] === undefined || corpo[campo] === null) return undefined;
+        const numero = Number(corpo[campo]);
+        if (!Number.isInteger(numero) || numero < 1) throw new ErroHttp(400, `campo_invalido: ${campo}`);
+        return numero;
+      };
+      const criado = await jogo.criarTorneio({
+        nome: texto(corpo.nome, 'nome').slice(0, 60),
+        criadoPor: texto(corpo.criado_por, 'criado_por'),
+        formato,
+        rodadaInicial,
+        rodadas: inteiro('rodadas'),
+        rodadasDeGrupos: inteiro('rodadas_de_grupos'),
+        returno: corpo.returno === true,
+        repescagem: corpo.repescagem === true,
+        restricoes: restricoesDoTorneio(corpo.restricoes),
+      });
+      return [201, torneioDaApi(criado)];
+    }
+    case 'GET /torneios/:x': {
+      const t = await jogo.torneioDaVitrine(partes[1]);
       return [
         200,
         {
-          formato: t.formato,
-          rodada_inicial: t.rodadaInicial,
-          rodada_final: t.rodadaFinal,
-          rodada_atual: t.rodadaAtual,
-          campeao: t.campeao ?? null,
-          times: t.times,
-          parciais: t.parciais,
-          ...(t.rodadasDeGrupos ? { rodadas_de_grupos: t.rodadasDeGrupos } : {}),
-          ...(t.grupos
-            ? {
-                grupos: t.grupos.map((g) => ({
-                  times: g.timeIds,
-                  completa: g.classificacao.completa,
-                  classificacao: g.classificacao.linhas.map(linhaDaApi),
-                  ...(g.pontosPorRodada ? { pontos_por_rodada: g.pontosPorRodada } : {}),
-                  jogos: g.jogos.map((j) => ({ rodada: j.rodada, a: j.a, b: j.b, pontos_a: j.pontosA ?? null, pontos_b: j.pontosB ?? null })),
-                })),
-              }
-            : {}),
-          irregulares: t.irregulares,
-          ...(t.mataMata ? { mata_mata: chaveDaApi(t.mataMata) } : {}),
-          // Ausente: o torneio não tem repescagem. null: ela espera o fim da primeira fase.
-          ...(t.repescagem !== undefined ? { repescagem: t.repescagem && { campeao: t.repescagem.campeao ?? null, ...chaveDaApi(t.repescagem) } } : {}),
+          ...torneioDaApi(t),
+          inscritos: t.inscritos.map((i) => ({ time_id: i.timeId, nome: i.nome, dono: i.dono, escalado: i.escalado })),
+          // null até a inscrição fechar e o formato estar completo.
+          andamento: t.andamento && situacaoDaApi(t.andamento),
         },
       ];
     }
+    case 'DELETE /torneios/:x':
+      await jogo.excluirTorneio(partes[1]);
+      return [200, { excluido: partes[1] }];
+    case 'POST /torneios/:x/inscricoes': {
+      const corpo = await corpoJson(req);
+      return [200, torneioDaApi(await jogo.inscreverNoTorneio(partes[1], texto(corpo.time_id, 'time_id')))];
+    }
+    case 'DELETE /torneios/:x/inscricoes/:x':
+      return [200, torneioDaApi(await jogo.retirarDoTorneio(partes[1], partes[3]))];
     case 'GET /esquemas':
       return [200, { esquemas: ESQUEMAS }];
     case 'GET /times':
-      return [200, { times: (await jogo.timesDoDono(texto(url.searchParams.get('dono'), 'dono'))).map(timeDaApi) }];
+      {
+      const times = await jogo.timesDoDono(texto(url.searchParams.get('dono'), 'dono'));
+      const limites = await jogo.limitesEmVigor(times);
+      return [200, { times: times.map((t) => timeDaApi(t, limites.get(t.id))) }];
+    }
     case 'POST /times': {
       const corpo = await corpoJson(req);
       const etiqueta = corpo.etiqueta === undefined || corpo.etiqueta === null ? undefined : etiquetaValida(corpo.etiqueta);
-      return [201, timeDaApi(await jogo.criarTime(texto(corpo.dono, 'dono'), texto(corpo.nome, 'nome'), etiqueta))];
+      return [201, await umTime(await jogo.criarTime(texto(corpo.dono, 'dono'), texto(corpo.nome, 'nome'), etiqueta))];
     }
     case 'PATCH /times/:x': {
       const corpo = await corpoJson(req);
       return [
         200,
-        timeDaApi(
+        await umTime(
           await jogo.alterarTime(partes[1], {
             ...(corpo.nome !== undefined ? { nome: texto(corpo.nome, 'nome') } : {}),
             ...(corpo.etiqueta !== undefined ? { etiqueta: corpo.etiqueta === null ? null : etiquetaValida(corpo.etiqueta) } : {}),
@@ -372,7 +468,7 @@ async function rotear(jogo: Jogo, metodo: string, url: URL, req: IncomingMessage
       ];
     }
     case 'GET /times/:x':
-      return [200, timeDaApi(await jogo.time(partes[1]))];
+      return [200, await umTime(await jogo.time(partes[1]))];
     case 'PUT /times/:x/escalacao': {
       const corpo = await corpoJson(req);
       const time = await jogo.salvarEscalacao(partes[1], {
@@ -382,7 +478,7 @@ async function rotear(jogo: Jogo, metodo: string, url: URL, req: IncomingMessage
         reservas: corpo.reservas === undefined ? [] : listaDeIds(corpo.reservas, 'reservas'),
         ...(corpo.reserva_de_luxo_id ? { reservaDeLuxoId: texto(corpo.reserva_de_luxo_id, 'reserva_de_luxo_id') } : {}),
       });
-      return [200, timeDaApi(time)];
+      return [200, await umTime(time)];
     }
     case 'GET /times/:x/rodadas':
       return [200, { time_id: partes[1], rodadas: await jogo.historicoDoTime(partes[1]) }];

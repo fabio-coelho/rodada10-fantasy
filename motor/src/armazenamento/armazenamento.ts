@@ -103,6 +103,32 @@ export interface Time {
   pontos?: number;
 }
 
+export type FormatoDeTorneio = 'mata_mata' | 'pontos_corridos' | 'copa' | 'valorizacao';
+
+/**
+ * Torneio guardado no motor, para a vitrine: a definição, quem está inscrito
+ * e, depois de fechada a inscrição, a semente do sorteio.
+ */
+export interface TorneioSalvo {
+  id: string;
+  competicao: string;
+  nome: string;
+  criadoPor: string;
+  /** ISO 8601 (UTC). */
+  criadoEm: string;
+  formato: FormatoDeTorneio;
+  rodadaInicial: number;
+  /** Só no torneio de valorização: quantas rodadas dura. */
+  rodadas?: number;
+  returno?: boolean;
+  repescagem?: boolean;
+  rodadasDeGrupos?: number;
+  restricoes?: LimitesDeEscalacao;
+  timeIds: string[];
+  /** Gerada quando a inscrição fecha, para ninguém conhecer o sorteio antes. */
+  semente?: string;
+}
+
 export interface Clube {
   competicao: string;
   id: string;
@@ -184,6 +210,11 @@ export interface Armazenamento {
 
   clubes(competicao: string): Promise<Clube[]>;
   salvarClubes(clubes: readonly Clube[]): Promise<void>;
+
+  torneio(id: string): Promise<TorneioSalvo | null>;
+  torneios(competicao: string): Promise<TorneioSalvo[]>;
+  salvarTorneio(torneio: TorneioSalvo): Promise<void>;
+  excluirTorneio(id: string): Promise<void>;
 
   partidas(competicao: string, rodada: number): Promise<PartidasDaRodada | null>;
   salvarPartidas(partidas: PartidasDaRodada): Promise<void>;

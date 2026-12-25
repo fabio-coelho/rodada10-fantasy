@@ -7,6 +7,7 @@ import type {
   PartidasDaRodada,
   PontuacoesDaRodada,
   Time,
+  TorneioSalvo,
 } from './armazenamento.ts';
 
 export interface EstadoGuardado {
@@ -17,6 +18,7 @@ export interface EstadoGuardado {
   pontuacoes: PontuacoesDaRodada[];
   clubes: Clube[];
   partidas: PartidasDaRodada[];
+  torneios?: TorneioSalvo[];
 }
 
 /** Armazenamento em memória, para testes e simulações. Entrega e guarda cópias. */
@@ -28,6 +30,7 @@ export class ArmazenamentoEmMemoria implements Armazenamento {
   readonly #pontuacoes = new Map<string, PontuacoesDaRodada>();
   readonly #clubes = new Map<string, Clube>();
   readonly #partidas = new Map<string, PartidasDaRodada>();
+  readonly #torneios = new Map<string, TorneioSalvo>();
 
   /** Tudo o que está guardado, num objeto que pode virar JSON. */
   exportar(): EstadoGuardado {
@@ -39,6 +42,8 @@ export class ArmazenamentoEmMemoria implements Armazenamento {
       pontuacoes: [...this.#pontuacoes.values()],
       clubes: [...this.#clubes.values()],
       partidas: [...this.#partidas.values()],
+      // Só aparece se houver algum, para não mudar o arquivo de quem não usa torneios.
+      ...(this.#torneios.size > 0 ? { torneios: [...this.#torneios.values()] } : {}),
     });
   }
 
@@ -51,6 +56,21 @@ export class ArmazenamentoEmMemoria implements Armazenamento {
     for (const pontuacoes of estado.pontuacoes ?? []) await this.salvarPontuacoes(pontuacoes);
     await this.salvarClubes(estado.clubes ?? []);
     for (const partidas of estado.partidas ?? []) await this.salvarPartidas(partidas);
+    for (const torneio of estado.torneios ?? []) await this.salvarTorneio(torneio);
+  }
+
+  async torneio(id: string) {
+    const torneio = this.#torneios.get(id);
+    return torneio ? structuredClone(torneio) : null;
+  }
+  async torneios(competicao: string) {
+    return [...this.#torneios.values()].filter((t) => t.competicao === competicao).map((t) => structuredClone(t));
+  }
+  async salvarTorneio(torneio: TorneioSalvo) {
+    this.#torneios.set(torneio.id, structuredClone(torneio));
+  }
+  async excluirTorneio(id: string) {
+    this.#torneios.delete(id);
   }
 
   async atletas(competicao: string) {
