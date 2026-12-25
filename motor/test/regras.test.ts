@@ -215,7 +215,7 @@ describe('valorização', () => {
 });
 
 describe('preço de entrada', async () => {
-  const { precoDeEntrada, PRECO_DE_QUEM_NAO_JOGOU, PRECO_MINIMO } = await import('../src/regras/preco-inicial.ts');
+  const { precoDeEntrada, precoDeInicioDeTemporada, PRECO_DE_QUEM_NAO_JOGOU, PRECO_MINIMO } = await import('../src/regras/preco-inicial.ts');
 
   test('quem não jogou entra pelo preço base', () => {
     assert.equal(precoDeEntrada({ jogos: 0, media: 0, ultimaPontuacao: 0 }), PRECO_DE_QUEM_NAO_JOGOU);
@@ -230,6 +230,14 @@ describe('preço de entrada', async () => {
     const um = precoDeEntrada({ jogos: 1, media: 9, ultimaPontuacao: 9 });
     const tres = precoDeEntrada({ jogos: 3, media: 9, ultimaPontuacao: 9 });
     assert.ok(um > PRECO_DE_QUEM_NAO_JOGOU && um < tres, `${um} e ${tres}`);
+  });
+
+  test('início de temporada: preço final anterior arredondado, ou o da posição para estreantes', () => {
+    assert.equal(precoDeInicioDeTemporada('ata', 12.49), 12);
+    assert.equal(precoDeInicioDeTemporada('ata', 12.5), 13);
+    assert.equal(precoDeInicioDeTemporada('gol', 0.3), 1);
+    assert.equal(precoDeInicioDeTemporada('mei'), 4);
+    assert.equal(precoDeInicioDeTemporada('tec', null), 6);
   });
 
   test('média negativa não leva o preço abaixo do mínimo', () => {

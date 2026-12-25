@@ -33,6 +33,7 @@ const HTTP_DO_ERRO: Record<CodigoDeErro, number> = {
   time_inexistente: 404,
   sem_escalacao_na_rodada: 404,
   atleta_inexistente: 422,
+  atleta_inativo: 422,
   escalacao_invalida: 422,
 };
 
@@ -54,6 +55,7 @@ const atletaDoMercado = (a: AtletaDoMercado) => ({
   media_num: a.media,
   jogos_num: a.jogos,
   pontos_num: a.ultimaPontuacao,
+  inativo: a.inativo ?? false,
 });
 
 const timeDaApi = (t: Time) => ({

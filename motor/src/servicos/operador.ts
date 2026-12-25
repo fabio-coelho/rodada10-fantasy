@@ -23,6 +23,8 @@ export interface ResultadoDoPasso {
   partidasForaDaJanela: string[];
   /** Atletas que estrearam na rodada e entraram no mercado no fechamento. */
   atletasIncluidos: number;
+  /** Técnicos que mudaram de situação no fechamento (saíram do clube ou voltaram). */
+  tecnicosAlterados: number;
   /** Início da primeira partida da rodada. */
   primeiraPartida: Date | null;
   /** A partir de quando a rodada pode ser fechada, se todas as partidas estiverem encerradas. */
@@ -95,6 +97,7 @@ export async function passo(opcoes: {
     partidas: [],
     partidasForaDaJanela: todas.filter((p) => inicioDe(p) > limite).map((p) => String(p.name ?? p.id)),
     atletasIncluidos: 0,
+    tecnicosAlterados: 0,
     primeiraPartida: null,
     fechamentoApos: null,
   };
@@ -137,7 +140,18 @@ export async function passo(opcoes: {
           return { id: a.id, nome: a.apelido, clubeId: a.clubeId, posicao: a.posicao, preco: precoDeEntrada(desempenho), ...desempenho };
         }),
     );
-    return { ...resultado, atletasIncluidos, acao: 'rodada_fechada' };
+    // Técnico do mercado cujo clube jogou a rodada com outro no banco deixou o clube.
+    const tecnicosDaRodada = new Map<string, Set<string>>();
+    for (const a of pontuada.atletas) {
+      if (a.posicao === 'tec') tecnicosDaRodada.set(a.clubeId, (tecnicosDaRodada.get(a.clubeId) ?? new Set()).add(a.id));
+    }
+    const situacoes = new Map<string, boolean>();
+    for (const a of await jogo.atletas()) {
+      const doClube = tecnicosDaRodada.get(a.clubeId);
+      if (a.posicao === 'tec' && doClube) situacoes.set(a.id, !doClube.has(a.id));
+    }
+    const tecnicosAlterados = await jogo.definirInativos(situacoes);
+    return { ...resultado, atletasIncluidos, tecnicosAlterados, acao: 'rodada_fechada' };
   }
   return { ...resultado, acao: 'parciais' };
 }

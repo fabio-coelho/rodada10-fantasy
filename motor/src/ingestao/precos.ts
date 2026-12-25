@@ -14,6 +14,8 @@ export interface AtletaComPreco {
   media: number;
   ultimaPontuacao: number;
   preco: number;
+  /** Técnico que não comandou o clube na última partida dele. */
+  inativo?: boolean;
 }
 
 /** Rodadas completas já ingeridas numa pasta de temporada, em ordem. */
@@ -43,7 +45,14 @@ export function calcularPrecosDeEntrada(
   for (const atleta of cadastro) dados.set(atleta.id, { nome: atleta.nome, clubeId: atleta.clubeId, posicao: atleta.posicao });
 
   const pontos = new Map<string, number[]>();
+  /** Quem comandou cada clube na partida mais recente dele. */
+  const tecnicoAtual = new Map<string, Set<string>>();
   for (const rodada of rodadas) {
+    const tecnicosDaRodada = new Map<string, Set<string>>();
+    for (const atleta of rodada.atletas) {
+      if (atleta.posicao === 'tec') tecnicosDaRodada.set(atleta.clubeId, (tecnicosDaRodada.get(atleta.clubeId) ?? new Set()).add(atleta.id));
+    }
+    for (const [clubeId, ids] of tecnicosDaRodada) tecnicoAtual.set(clubeId, ids);
     for (const atleta of rodada.atletas) {
       if (atleta.posicao === 'tec' || !dados.has(atleta.id)) {
         dados.set(atleta.id, { nome: atleta.apelido, clubeId: atleta.clubeId, posicao: atleta.posicao });
@@ -63,6 +72,7 @@ export function calcularPrecosDeEntrada(
       media,
       ultimaPontuacao,
       preco: precoDeEntrada({ jogos: jogos.length, media, ultimaPontuacao }),
+      ...(atleta.posicao === 'tec' && !tecnicoAtual.get(atleta.clubeId)?.has(id) ? { inativo: true } : {}),
     };
   });
   return linhas.sort((a, b) => b.preco - a.preco || a.nome.localeCompare(b.nome));

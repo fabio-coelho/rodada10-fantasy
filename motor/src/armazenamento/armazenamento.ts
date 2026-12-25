@@ -22,6 +22,8 @@ export interface AtletaDoMercado {
   ultimaPontuacao: number;
   /** Última rodada cuja valorização já foi aplicada; evita aplicar duas vezes. */
   rodadaAplicada: number;
+  /** Fora do jogo (por exemplo, técnico que deixou o clube): aparece no mercado, mas não pode ser escalado. */
+  inativo?: boolean;
 }
 
 export interface Mercado {

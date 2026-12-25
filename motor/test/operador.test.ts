@@ -36,6 +36,8 @@ test('operador: fecha o mercado, grava parciais e fecha a rodada, guardando tudo
     // Um jogador que entrou em campo fica fora do mercado, como uma contratação recente.
     const estreante = daPartida.filter((a) => a.entrouEmCampo && a.posicao !== 'tec').sort((a, b) => a.pontuacao - b.pontuacao)[0];
     await jogo.abrirTemporada(daPartida.filter((a) => a !== estreante).map((a) => ({ id: a.id, nome: a.apelido, clubeId: a.clubeId, posicao: a.posicao, preco: 5 })), 5);
+    const clubeDoDemitido = daPartida.find((a) => a.posicao === 'tec')!.clubeId;
+    await jogo.incluirAtletas([{ id: 'tec-demitido', nome: 'Demitido', clubeId: clubeDoDemitido, posicao: 'tec', preco: 5 }]);
     const time = await jogo.criarTime('teste', 'Time');
     const pontosDe = new Map(daPartida.map((a) => [a.id, a.entrouEmCampo ? a.pontuacao : -99]));
     await jogo.salvarEscalacao(time.id, montarTime(await jogo.atletas(), '3-4-3', 100, (a) => pontosDe.get(a.id)!, 0));
@@ -89,6 +91,18 @@ test('operador: fecha o mercado, grava parciais e fecha a rodada, guardando tudo
     const novo = (await jogo.atletas()).find((a) => a.id === estreante.id)!;
     assert.deepEqual([novo.jogos, novo.ultimaPontuacao, novo.rodadaAplicada], [1, estreante.pontuacao, 5]);
     assert.ok(novo.preco >= 1);
+
+    // O técnico que não comandou o clube na rodada fica inativo e não pode mais ser escalado.
+    assert.equal(depois.tecnicosAlterados, 1);
+    const demitido = (await jogo.atletas()).find((a) => a.id === 'tec-demitido')!;
+    assert.equal(demitido.inativo, true);
+    const escalacao = (await jogo.time(time.id)).escalacao!;
+    const tecnicoEscalado = (await jogo.atletas()).find((a) => a.posicao === 'tec' && escalacao.titulares.includes(a.id))!;
+    assert.equal(tecnicoEscalado.inativo, undefined);
+    await assert.rejects(
+      jogo.salvarEscalacao(time.id, { ...escalacao, titulares: escalacao.titulares.map((id) => (id === tecnicoEscalado.id ? 'tec-demitido' : id)) }),
+      { codigo: 'atleta_inativo' },
+    );
 
     // Rodada seguinte sem partidas no provedor: nada muda.
     assert.equal((await darPasso(inicio + 15 * HORA)).acao, 'sem_partidas');

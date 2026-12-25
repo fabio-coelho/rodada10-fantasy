@@ -41,7 +41,7 @@ test('API: uma rodada inteira pelo HTTP', async () => {
   assert.equal(mercado.json.atletas.length, 12);
   assert.deepEqual(mercado.json.atletas.find((a: any) => a.atleta_id === 'a12'), {
     atleta_id: 'a12', apelido: 'Atleta 12', clube_id: 'c1', posicao_id: 6,
-    preco_num: 5, variacao_num: 0, media_num: 0, jogos_num: 0, pontos_num: 0,
+    preco_num: 5, variacao_num: 0, media_num: 0, jogos_num: 0, pontos_num: 0, inativo: false,
   });
 
   const criado = await chamar('POST', '/times', { dono: 'usuario-1', nome: 'Time do Teste' });

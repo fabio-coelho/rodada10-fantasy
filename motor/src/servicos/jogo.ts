@@ -22,6 +22,7 @@ export type CodigoDeErro =
   | 'mercado_aberto'
   | 'time_inexistente'
   | 'atleta_inexistente'
+  | 'atleta_inativo'
   | 'escalacao_invalida'
   | 'sem_escalacao_na_rodada'
   | 'rodada_incompleta';
@@ -46,6 +47,7 @@ export interface AtletaInicial {
   jogos?: number;
   media?: number;
   ultimaPontuacao?: number;
+  inativo?: boolean;
 }
 
 export interface AtletaComPontuacao extends PontuacaoDoAtleta {
@@ -111,7 +113,24 @@ export class Jogo {
       media,
       ultimaPontuacao: a.ultimaPontuacao ?? 0,
       rodadaAplicada: rodada - 1,
+      ...(a.inativo ? { inativo: true } : {}),
     };
+  }
+
+  /**
+   * Marca atletas como inativos ou ativos de novo. Quem está inativo continua
+   * no mercado e nas escalações já salvas, mas não entra em escalação nova.
+   * Devolve quantos mudaram.
+   */
+  async definirInativos(situacoes: ReadonlyMap<string, boolean>): Promise<number> {
+    const atletas = await this.#arm.atletasPorId(this.competicao, [...situacoes.keys()]);
+    const mudaram = atletas.filter((a) => (a.inativo ?? false) !== situacoes.get(a.id));
+    for (const atleta of mudaram) {
+      if (situacoes.get(atleta.id)) atleta.inativo = true;
+      else delete atleta.inativo;
+    }
+    await this.#arm.salvarAtletas(mudaram);
+    return mudaram.length;
   }
 
   async mercado(): Promise<Mercado> {
@@ -348,6 +367,8 @@ export class Jogo {
     const encontrados = new Map((await this.#arm.atletasPorId(this.competicao, ids)).map((a) => [a.id, a]));
     const faltando = ids.filter((id) => !encontrados.has(id));
     if (faltando.length > 0) throw new ErroDeJogo('atleta_inexistente', faltando);
+    const inativos = ids.filter((id) => encontrados.get(id)!.inativo);
+    if (inativos.length > 0) throw new ErroDeJogo('atleta_inativo', inativos);
     const daTabela = (id: string) => {
       const atleta = encontrados.get(id)!;
       return { id, posicao: atleta.posicao, preco: atleta.preco };

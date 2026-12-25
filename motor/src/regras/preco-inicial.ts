@@ -1,4 +1,4 @@
-import { arredondar } from './tipos.ts';
+import { arredondar, type Posicao } from './tipos.ts';
 
 /**
  * Preço de entrada de um atleta quando o jogo começa com a temporada em
@@ -8,8 +8,7 @@ import { arredondar } from './tipos.ts';
  * conferido em 2026 (erro mediano de 0,7 moeda para quem tem 3 jogos ou mais).
  * O script do ajuste está em dados/calibracao/precos-iniciais.cjs.
  *
- * Não serve para o início de uma temporada: ali o desempenho da temporada
- * anterior explica só metade do preço, e a base tem de ser outra.
+ * Não serve para o início de uma temporada: para isso há precoDeInicioDeTemporada.
  */
 export const PRECO_DE_QUEM_NAO_JOGOU = 2;
 export const PRECO_MINIMO = 1;
@@ -22,6 +21,26 @@ export interface DesempenhoAteAqui {
   media: number;
   /** Pontos do último jogo disputado. */
   ultimaPontuacao: number;
+}
+
+/** Preço de quem chega sem ter jogado a competição na temporada anterior, por posição. */
+export const PRECO_DE_ESTREANTE: Record<Posicao, number> = { gol: 3, lat: 3, zag: 3, mei: 4, ata: 3, tec: 6 };
+
+/**
+ * Preço antes da rodada 1 de uma temporada nova.
+ *
+ * Quem jogou a competição na temporada anterior começa pelo preço com que
+ * terminou, arredondado para inteiro. Conferido contra os preços de abertura
+ * do Cartola: erro mediano de 1 moeda e 90% dentro de 3 a 4 moedas, em 2025
+ * e em 2026. Nenhuma fórmula com média ou número de jogos fez melhor.
+ *
+ * Quem não tem histórico entra pelo preço da posição (a mediana do que o
+ * Cartola dava a estreantes). É o ponto fraco da regra: um reforço de peso
+ * começa barato, e vale ajustar esses casos à mão antes de abrir o mercado.
+ */
+export function precoDeInicioDeTemporada(posicao: Posicao, precoFinalAnterior?: number | null): number {
+  if (precoFinalAnterior === undefined || precoFinalAnterior === null) return PRECO_DE_ESTREANTE[posicao];
+  return Math.max(PRECO_MINIMO, Math.round(precoFinalAnterior));
 }
 
 export function precoDeEntrada({ jogos, media, ultimaPontuacao }: DesempenhoAteAqui): number {
