@@ -165,7 +165,7 @@
   <section id="aba-ranking" class="cartao oculto">
     <h2 id="titulo-ranking">Meus times</h2>
     <p class="aviso">Comparação entre os seus times. O ranking de cada torneio fica no próprio torneio, com os times inscritos nele.</p>
-    <table><thead><tr><th class="n">#</th><th>Time</th><th>Etiqueta</th><th class="n">Pontos na rodada</th><th class="n">Total</th><th class="n">Patrimônio</th></tr></thead><tbody id="ranking"></tbody></table>
+    <table><thead><tr><th class="n">#</th><th>Time</th><th>Etiqueta</th><th class="n">Pontos na rodada</th><th class="n">Total</th><th class="n">Patrimônio</th><th></th></tr></thead><tbody id="ranking"></tbody></table>
   </section>
   <section id="aba-partidas" class="cartao oculto">
     <h2 id="titulo-partidas">Partidas</h2>
@@ -429,7 +429,7 @@ async function desenharRanking() {
   // Antes de a primeira rodada do jogo começar, ninguém tem pontos: o título não cita rodada.
   const semRodada = r.times.every((t) => t.pontos_rodada === null);
   $('titulo-ranking').textContent = semRodada ? 'Meus times' : `Meus times, rodada ${r.rodada}${r.definitiva ? '' : ' (parcial)'}`;
-  $('ranking').innerHTML = r.times.map((t) => `<tr${t.time_id === estado.time?.time_id ? ' style="background:var(--marca-clara)"' : ''}><td class="n">${t.posicao}</td><td>${texto(t.nome)}</td><td>${t.etiqueta ? `<span class="etiqueta">${ETIQUETAS[t.etiqueta]}</span>` : ''}</td><td class="n">${t.pontos_rodada === null ? '–' : moeda(t.pontos_rodada)}</td><td class="n"><b>${moeda(t.pontos_total)}</b></td><td class="n">${moeda(t.patrimonio)}</td></tr>`).join('') || '<tr><td colspan="6" class="aviso">Nenhum time ainda.</td></tr>';
+  $('ranking').innerHTML = r.times.map((t) => `<tr${t.time_id === estado.time?.time_id ? ' style="background:var(--marca-clara)"' : ''}><td class="n">${t.posicao}</td><td>${texto(t.nome)}</td><td>${t.etiqueta ? `<span class="etiqueta">${ETIQUETAS[t.etiqueta]}</span>` : ''}</td><td class="n">${t.pontos_rodada === null ? '–' : moeda(t.pontos_rodada)}</td><td class="n"><b>${moeda(t.pontos_total)}</b></td><td class="n">${moeda(t.patrimonio)}</td><td style="white-space:nowrap"><button class="mini" data-abrir-time="${texto(t.time_id)}" data-ir="escalacao">Escalar</button> <button class="mini" data-abrir-time="${texto(t.time_id)}" data-ir="parciais">Pontuação</button></td></tr>`).join('') || '<tr><td colspan="7" class="aviso">Nenhum time ainda.</td></tr>';
 }
 
 async function desenharPartidas() {
@@ -466,6 +466,12 @@ document.addEventListener('click', (evento) => {
   const d = evento.target.dataset;
   const e = estado.edicao;
   if (d.aba) return abrirAba(d.aba);
+  if (d.abrirTime) {
+    usarTime(estado.times.find((t) => t.time_id === d.abrirTime));
+    localStorage.setItem('r10_time', estado.time.time_id);
+    desenharSituacao();
+    return abrirAba(d.ir);
+  }
   if (d.rodada) { estado.rodadaVista = Number(d.rodada); return desenharParciais(); }
   if (d.posicao !== undefined) { estado.filtroPosicao = Number(d.posicao); return desenharMercado(); }
   if (d.mostrarTodos) { $('so-quem-cabe').checked = false; return desenharMercado(); }
