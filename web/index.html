@@ -78,7 +78,13 @@
   .jogador .nome { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: #0000008c; border-radius: 4px; padding: 1px 4px; }
   .jogador .valor { display: block; font-size: 11px; font-variant-numeric: tabular-nums; }
   .jogador .mini { position: absolute; top: -5px; padding: 0 5px; font-size: 10px; line-height: 16px; border-radius: 9px; }
-  .jogador .mini.c { left: 5px; } .jogador .mini.x { right: 5px; }
+  .jogador .mini.x { right: 5px; opacity: .75; }
+  /* Onde há mouse, o "tirar" só aparece ao passar por cima do jogador. */
+  @media (hover: hover) { .jogador .mini.x { opacity: 0; } .jogador:hover .mini.x, .jogador .mini.x:focus { opacity: 1; } }
+  .jogador .disco[data-capitao], .jogador .disco[data-luxo] { cursor: pointer; }
+  .jogador .disco * { pointer-events: none; }
+  .jogador .faixa { position: absolute; top: -5px; left: 8px; width: 17px; height: 17px; border-radius: 50%; background: #f2c230; color: #222; font-size: 10.5px; font-weight: 700; line-height: 17px; box-shadow: 0 1px 2px #0006; pointer-events: none; }
+  .jogador.escolhido .disco { box-shadow: 0 0 0 3px #f2c230; }
   .jogador.desfalque .disco { box-shadow: 0 0 0 3px var(--alerta); }
   .jogador.vazio { cursor: pointer; }
   .jogador.vazio * { pointer-events: none; }
@@ -111,7 +117,7 @@
 <main>
   <section id="aba-escalacao" class="colunas">
     <div class="cartao">
-      <h2>Seu time</h2>
+      <h2 id="titulo-do-time">Seu time</h2>
       <div class="resumo">
         <div><small>Patrimônio</small><b id="patrimonio">–</b></div>
         <div><small>Custo do time</small><b id="custo">–</b></div>
@@ -267,9 +273,10 @@ function desenharTime() {
   };
   const noCampo = ({ posicaoId, a }) => {
     if (!a) return `<div class="jogador vazio" data-filtrar="${posicaoId}" title="Escolher ${SIGLA[posicaoId]}"><div class="disco">+</div><span class="nome">${SIGLA[posicaoId]}</span></div>`;
-    const capitao = posicaoId === 6 ? '' : `<button class="mini c${e.capitao === a.atleta_id ? ' capitao' : ''}" data-capitao="${texto(a.atleta_id)}" title="Capitão: pontuação vezes 1,5">C</button>`;
-    const fora = a.status ? ` desfalque" title="${texto(a.apelido)}: ${a.status === 'indisponivel' ? 'indisponível' : a.status}` : `" title="${texto(a.apelido)}`;
-    return `<div class="jogador${fora}"><div class="disco">${escudo(a.clube_id)}</div>${capitao}<button class="mini x" data-tirar="${texto(a.atleta_id)}" title="Tirar do time">✕</button><span class="nome">${texto(a.apelido)}</span><span class="valor">${moeda(a.preco_num)}</span></div>`;
+    const eCapitao = e.capitao === a.atleta_id;
+    const dica = posicaoId === 6 ? '' : eCapitao ? ' (capitão)' : ' · clique para tornar capitão';
+    const fora = a.status ? ` desfalque${eCapitao ? ' escolhido' : ''}" title="${texto(a.apelido)}: ${a.status === 'indisponivel' ? 'indisponível' : a.status}${dica}` : `${eCapitao ? ' escolhido' : ''}" title="${texto(a.apelido)}${dica}`;
+    return `<div class="jogador${fora}"><div class="disco"${posicaoId === 6 ? '' : ` data-capitao="${texto(a.atleta_id)}"`}>${escudo(a.clube_id)}</div>${eCapitao ? '<span class="faixa">C</span>' : ''}<button class="mini x" data-tirar="${texto(a.atleta_id)}" title="Tirar do time">✕</button><span class="nome">${texto(a.apelido)}</span><span class="valor">${moeda(a.preco_num)}</span></div>`;
   };
   const [laterais, zagueiros] = [titularesDe(2), titularesDe(3)];
   const defesa = [...laterais.slice(0, 1), ...zagueiros, ...laterais.slice(1)];
@@ -280,10 +287,14 @@ function desenharTime() {
     const teto = tetoDoReserva(posicaoId);
     if (!a) return `<div class="jogador vazio" data-filtrar="${posicaoId}" title="Escolher reserva${Number.isFinite(teto) ? ` de até ${moeda(teto)}` : ''}"><div class="disco">+</div><span class="nome">${SIGLA[posicaoId]}</span><span class="valor">${Number.isFinite(teto) ? `até ${moeda(teto)}` : ''}</span></div>`;
     const caro = a.preco_num > teto + 0.004;
-    return `<div class="jogador" title="${texto(a.apelido)}${caro ? ': mais caro que o titular mais barato da posição' : ''}"><div class="disco">${escudo(a.clube_id)}</div><button class="mini c${e.luxo === a.atleta_id ? ' capitao' : ''}" data-luxo="${texto(a.atleta_id)}" title="Reserva de luxo: entra no lugar do titular de menor pontuação da posição, se pontuar mais">L</button><button class="mini x" data-tirar="${texto(a.atleta_id)}" title="Tirar do banco">✕</button><span class="nome">${texto(a.apelido)}</span><span class="valor${caro ? ' negativo' : ''}">${SIGLA[posicaoId]} · ${moeda(a.preco_num)}</span></div>`;
+    const eLuxo = e.luxo === a.atleta_id;
+    return `<div class="jogador${eLuxo ? ' escolhido' : ''}" title="${texto(a.apelido)}${caro ? ': mais caro que o titular mais barato da posição' : eLuxo ? ' (reserva de luxo)' : ' · clique para tornar reserva de luxo'}"><div class="disco" data-luxo="${texto(a.atleta_id)}">${escudo(a.clube_id)}</div>${eLuxo ? '<span class="faixa">L</span>' : ''}<button class="mini x" data-tirar="${texto(a.atleta_id)}" title="Tirar do banco">✕</button><span class="nome">${texto(a.apelido)}</span><span class="valor${caro ? ' negativo' : ''}">${SIGLA[posicaoId]} · ${moeda(a.preco_num)}</span></div>`;
   };
   $('vagas').innerHTML = `<div class="campo">${MARCAS_DO_CAMPO}${linha(titularesDe(5))}${linha(titularesDe(4))}${linha(defesa)}${linha(titularesDe(1))}<div class="tecnico">${titularesDe(6).map(noCampo).join('')}</div></div>
-    <div class="grupo"><small>Banco de reservas (opcional, não custa patrimônio)</small><div class="banco">${POSICOES.map(noBanco).join('')}</div></div>`;
+    <p class="aviso" style="margin:6px 0 0">Clique no jogador para torná-lo capitão (pontuação × 1,5).</p>
+    <div class="grupo"><small>Banco de reservas (opcional, não custa patrimônio)</small><div class="banco">${POSICOES.map(noBanco).join('')}</div>
+    <p class="aviso" style="margin:6px 0 0">Clique num reserva para torná-lo o reserva de luxo.</p></div>`;
+  $('titulo-do-time').innerHTML = estado.time ? `${texto(estado.time.nome)}${estado.time.etiqueta ? ` <span class="etiqueta">${ETIQUETAS[estado.time.etiqueta]}</span>` : ''}` : 'Seu time';
   const fechado = estado.mercado?.status !== 'aberto';
   $('salvar').disabled = fechado || !estado.time;
   if (fechado) avisar('Mercado fechado: a escalação volta a poder ser alterada quando a rodada fechar.');
