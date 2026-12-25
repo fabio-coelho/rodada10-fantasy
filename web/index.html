@@ -186,6 +186,8 @@ const explicar = (erro) => (erro.detalhes?.length ? erro.detalhes : [erro.messag
 
 const clube = (id) => estado.clubes[id] ?? { nome: `Clube ${id}`, abreviacao: id, escudo: '' };
 const escudo = (id) => (clube(id).escudo ? `<img class="escudo" src="${texto(clube(id).escudo)}" alt="" loading="lazy">` : '');
+// Etiqueta de lesionado ou suspenso, com o motivo e a volta prevista ao passar o mouse.
+const desfalque = (a) => a.status ? ` <span class="etiqueta" style="background:#fbe4e2;color:var(--alerta)" title="${texto(a.status_motivo ?? '')}${a.status_ate ? ` · volta prevista: ${a.status_ate.split('-').reverse().join('/')}` : ''}">${a.status === 'indisponivel' ? 'indisponível' : a.status}</span>` : '';
 const custo = () => estado.edicao.titulares.reduce((soma, id) => soma + (estado.porId.get(id)?.preco_num ?? 0), 0);
 const vagasLivres = (posicaoId) => {
   const chave = POSICOES.find((p) => p[0] === posicaoId)[1];
@@ -228,7 +230,7 @@ function desenharTime() {
       const a = estado.porId.get(escalados[i]);
       if (!a) return `<div class="vaga vazia" data-filtrar="${posicaoId}">Escolher ${nome.toLowerCase().replace(/s$/, '').replace('laterai', 'lateral')}</div>`;
       const capitao = posicaoId === 6 ? '' : `<button class="mini${e.capitao === a.atleta_id ? ' capitao' : ''}" data-capitao="${texto(a.atleta_id)}" title="Capitão: pontuação vezes 1,5">C</button>`;
-      return `<div class="vaga">${escudo(a.clube_id)}<span class="nome">${texto(a.apelido)}</span><span class="preco">${moeda(a.preco_num)}</span>${capitao}<button class="mini" data-tirar="${texto(a.atleta_id)}" title="Tirar do time">✕</button></div>`;
+      return `<div class="vaga">${escudo(a.clube_id)}<span class="nome">${texto(a.apelido)}${desfalque(a)}</span><span class="preco">${moeda(a.preco_num)}</span>${capitao}<button class="mini" data-tirar="${texto(a.atleta_id)}" title="Tirar do time">✕</button></div>`;
     }).join('');
     return `<div class="grupo"><small>${nome}</small>${linhas}</div>`;
   }).join('') + `<div class="grupo"><small>Banco de reservas (opcional, não custa patrimônio)</small>${POSICOES.map(([posicaoId, chave]) => {
@@ -263,7 +265,7 @@ function desenharMercado() {
     const motivo = motivoDe(a);
     const variacao = a.variacao_num ? `<span class="${a.variacao_num > 0 ? 'alta' : 'baixa'}">${a.variacao_num > 0 ? '+' : ''}${moeda(a.variacao_num)}</span>` : '–';
     const botao = motivo ? `<span class="etiqueta">${motivo}</span>` : titular ? `<button class="mini" data-escalar="${texto(a.atleta_id)}">Escalar</button>` : `<button class="mini" data-reservar="${texto(a.atleta_id)}">Banco</button>`;
-    return `<tr class="${a.inativo ? 'fora' : ''}"><td><span class="pos">${SIGLA[a.posicao_id]}</span>${texto(a.apelido)}</td><td>${escudo(a.clube_id)}${texto(clube(a.clube_id).abreviacao)}</td><td class="n">${moeda(a.preco_num)}</td><td class="n">${variacao}</td><td class="n">${moeda(a.media_num)}</td><td class="n">${moeda(a.pontos_num)}</td><td class="n">${moeda(a.minimo_para_valorizar)}</td><td class="n">${a.jogos_num}</td><td>${botao}</td></tr>`;
+    return `<tr class="${a.inativo ? 'fora' : ''}"><td><span class="pos">${SIGLA[a.posicao_id]}</span>${texto(a.apelido)}${desfalque(a)}</td><td>${escudo(a.clube_id)}${texto(clube(a.clube_id).abreviacao)}</td><td class="n">${moeda(a.preco_num)}</td><td class="n">${variacao}</td><td class="n">${moeda(a.media_num)}</td><td class="n">${moeda(a.pontos_num)}</td><td class="n">${moeda(a.minimo_para_valorizar)}</td><td class="n">${a.jogos_num}</td><td>${botao}</td></tr>`;
   }).join('') || `<tr><td colspan="9" class="aviso">${soQuemCabe ? 'Nenhum atleta cabe no time com esses filtros. Desmarque "Só quem cabe no time" para ver todos.' : 'Nenhum atleta com esses filtros.'}</td></tr>`;
   $('filtro-posicao').innerHTML = [[0, 'Todos'], ...POSICOES.map(([id]) => [id, SIGLA[id]])].map(([id, rotulo]) => `<button data-posicao="${id}" class="${estado.filtroPosicao === id ? 'ativa' : ''}">${rotulo}</button>`).join('');
 }

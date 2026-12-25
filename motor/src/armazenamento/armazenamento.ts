@@ -24,6 +24,17 @@ export interface AtletaDoMercado {
   rodadaAplicada: number;
   /** Fora do jogo (por exemplo, técnico que deixou o clube): aparece no mercado, mas não pode ser escalado. */
   inativo?: boolean;
+  /** Desfalque informado pelo provedor para a rodada do mercado. É só informação: não impede a escalação. */
+  status?: StatusDoAtleta;
+}
+
+export interface StatusDoAtleta {
+  /** "indisponivel" cobre os demais casos, como jogador sem condição de jogo. */
+  tipo: 'lesionado' | 'suspenso' | 'indisponivel';
+  /** Motivo como o provedor informa (em inglês). */
+  motivo: string;
+  /** Data prevista de volta (AAAA-MM-DD), quando informada. */
+  ate: string | null;
 }
 
 export interface Mercado {

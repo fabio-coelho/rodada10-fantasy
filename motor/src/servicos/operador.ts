@@ -1,4 +1,4 @@
-import { pontuarPartidas, type PartidaPontuada } from '../ingestao/rodada.ts';
+import { desfalquesDasPartidas, pontuarPartidas, type PartidaPontuada } from '../ingestao/rodada.ts';
 import { precoDeEntrada } from '../regras/preco-inicial.ts';
 import type { Jogo } from './jogo.ts';
 
@@ -78,6 +78,8 @@ export async function passo(opcoes: {
     });
   }
   await jogo.registrarClubes([...clubes.values()]);
+  // Lesionados e suspensos da rodada, para o usuário ver no mercado antes de escalar.
+  await jogo.definirStatus(desfalquesDasPartidas(brutas));
   const guardarPartidas = (pontuadas: readonly PartidaPontuada[]) =>
     jogo.registrarPartidas(mercado.rodada, [
       ...pontuadas.map((p) => ({

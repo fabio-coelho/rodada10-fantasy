@@ -1,3 +1,4 @@
+import type { StatusDoAtleta } from '../armazenamento/armazenamento.ts';
 import type { ClienteSportmonks } from '../provedores/sportmonks-cliente.ts';
 import { converterPartida } from '../provedores/sportmonks.ts';
 import type { AtletaNaRodada, PartidaDaRodada } from '../provedores/provedor.ts';
@@ -7,7 +8,7 @@ import type { Posicao } from '../regras/tipos.ts';
 
 /** O que a partida precisa trazer para ser convertida e pontuada. */
 export const INCLUDES_DA_PARTIDA =
-  'lineups.details;lineups.detailedPosition;lineups.position;participants;coaches;scores;state';
+  'lineups.details;lineups.detailedPosition;lineups.position;participants;coaches;scores;state;sidelined.sideline.type';
 
 /** Estados em que o resultado da partida não muda mais. */
 const ESTADOS_ENCERRADOS = new Set(['FT', 'AET', 'FT_PEN']);
@@ -51,6 +52,27 @@ function posicaoDoCadastro(posicao: string | undefined, detalhada: string | unde
   if (posicao === 'Attacker') return 'ata';
   if (posicao === 'Defender') return /(Left|Right)\s*(Wing\s*)?Back/i.test(detalhada ?? '') ? 'lat' : 'zag';
   return 'mei';
+}
+
+/**
+ * Lesionados e suspensos que o provedor lista para as partidas dadas.
+ * O plano em uso não traz escalação provável, só os desfalques.
+ */
+export function desfalquesDasPartidas(partidas: readonly any[]): Map<string, StatusDoAtleta> {
+  const desfalques = new Map<string, StatusDoAtleta>();
+  for (const item of partidas.flatMap((p) => p.sidelined ?? [])) {
+    const ficha = item.sideline;
+    if (!ficha || ficha.completed) continue;
+    const motivo = String(ficha.type?.name ?? '');
+    // A categoria do provedor marca suspensão por cartão como lesão; o nome do motivo é mais confiável.
+    const tipo = /suspens/i.test(motivo) || ficha.category === 'suspension' ? 'suspenso' : /eligib/i.test(motivo) ? 'indisponivel' : 'lesionado';
+    desfalques.set(String(ficha.player_id ?? item.player_id), {
+      tipo,
+      motivo,
+      ate: ficha.end_date ? String(ficha.end_date) : null,
+    });
+  }
+  return desfalques;
 }
 
 /** Elencos dos clubes na temporada, com a posição que vale no jogo. */

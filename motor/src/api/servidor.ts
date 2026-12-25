@@ -66,6 +66,9 @@ const atletaDoMercado = (a: AtletaDoMercado) => ({
   // Pontuação a partir da qual o atleta valoriza na próxima rodada que jogar.
   minimo_para_valorizar: minimoParaValorizar({ pontosDoJogoAnterior: a.ultimaPontuacao, precoAntes: a.preco, jogosAntes: a.jogos }),
   inativo: a.inativo ?? false,
+  status: a.status?.tipo ?? null,
+  status_motivo: a.status?.motivo ?? null,
+  status_ate: a.status?.ate ?? null,
 });
 
 const timeDaApi = (t: Time) => ({

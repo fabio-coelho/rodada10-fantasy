@@ -76,3 +76,18 @@ test('pontuarPartidas pontua jogadores e técnicos e usa a posição do cadastro
   const comCadastro = pontuarPartidas([bruta], [{ id: reserva.id, nome: reserva.apelido, clubeId: reserva.clubeId, posicao: 'lat' }]);
   assert.equal(comCadastro.atletas.find((a) => a.id === reserva.id)!.posicao, 'lat');
 });
+
+test('desfalques: suspensão e falta de condição de jogo são reconhecidas pelo motivo', async () => {
+  const { desfalquesDasPartidas } = await import('../src/ingestao/rodada.ts');
+  const ficha = (player_id: number, name: string, extra = {}) => ({ sideline: { player_id, category: 'injury', completed: false, end_date: null, type: { name }, ...extra } });
+  const desfalques = desfalquesDasPartidas([
+    { sidelined: [ficha(1, 'Hamstring Injury', { end_date: '2027-01-03' }), ficha(2, 'Yellow Card Suspension'), ficha(3, 'No Eligibility')] },
+    { sidelined: [ficha(4, 'Knee Injury', { completed: true })] },
+    {},
+  ]);
+  assert.deepEqual([...desfalques].map(([id, s]) => [id, s.tipo, s.ate]), [
+    ['1', 'lesionado', '2027-01-03'],
+    ['2', 'suspenso', null],
+    ['3', 'indisponivel', null],
+  ]);
+});

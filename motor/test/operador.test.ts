@@ -19,6 +19,9 @@ test('operador: fecha o mercado, grava parciais e fecha a rodada, guardando tudo
   const encerrada = JSON.parse(readFileSync(AMOSTRA, 'utf8')).data;
   const inicio = encerrada.starting_at_timestamp * 1000;
   const emAndamento = { ...encerrada, state: { short_name: '2nd', state: 'INPLAY_2ND_HALF' } };
+  // Um atleta da partida vem na lista de desfalques do provedor.
+  const lesionado = pontuarPartidas([encerrada]).atletas.find((a) => a.posicao !== 'tec' && !a.entrouEmCampo)!;
+  emAndamento.sidelined = [{ player_id: Number(lesionado.id), sideline: { player_id: Number(lesionado.id), category: 'injury', completed: false, end_date: '2027-02-01', type: { name: 'Knee Injury' } } }];
   let partida = emAndamento;
   // Junto vêm uma partida adiada (com os mesmos atletas, que não podem pontuar por ela)
   // e uma remarcada para dez dias depois: nenhuma das duas segura a rodada.
@@ -59,6 +62,10 @@ test('operador: fecha o mercado, grava parciais e fecha a rodada, guardando tudo
     assert.deepEqual((await jogo.partidas(5)).map((p) => [p.estado, p.semEfeito]), [['POSTPONED', true], ['INPLAY_2ND_HALF', false]]);
     assert.deepEqual((await jogo.clubes()).map((c) => c.nome).sort(), ['Arsenal', 'Manchester United']);
     assert.equal(await armazenamento.gravar(), false); // nada mudou desde a última gravação
+    // O desfalque que o provedor lista para a partida aparece no atleta.
+    assert.deepEqual((await jogo.atletas()).filter((a) => a.status).map((a) => [a.id, a.status]), [
+      [lesionado.id, { tipo: 'lesionado', motivo: 'Knee Injury', ate: '2027-02-01' }],
+    ]);
 
     // O mercado fecha um minuto antes do início da primeira partida.
     const noInicio = await darPasso(inicio - 60_000);
@@ -86,6 +93,9 @@ test('operador: fecha o mercado, grava parciais e fecha a rodada, guardando tudo
     assert.deepEqual((await jogo.partidas(5)).map((p) => [p.golsMandante, p.golsVisitante, p.encerrada]), [[3, 2, false], [3, 2, true]]);
     assert.equal((await jogo.ranking()).times[0].pontosTotais, final.total);
     assert.notEqual((await jogo.time(time.id)).patrimonio, 100);
+
+    // Na rodada seguinte o provedor não lista mais o desfalque: o status some.
+    assert.equal((await jogo.atletas()).some((a) => a.status), false);
 
     // O estreante entra no mercado da rodada seguinte, com um jogo e preço de entrada.
     assert.equal(depois.atletasIncluidos, 1);

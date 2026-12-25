@@ -10,6 +10,7 @@ import type {
   PartidaSalva,
   PontuacaoDoAtleta,
   PontuacoesDaRodada,
+  StatusDoAtleta,
   Time,
 } from '../armazenamento/armazenamento.ts';
 import { PATRIMONIO_INICIAL, validarEscalacao, type Escalacao } from '../regras/escalacao.ts';
@@ -175,6 +176,23 @@ export class Jogo {
     else if (mudancas.etiqueta !== undefined) time.etiqueta = mudancas.etiqueta;
     await this.#arm.salvarTime(time);
     return time;
+  }
+
+  /**
+   * Define quem está lesionado ou suspenso para a rodada do mercado. Quem não
+   * vem na lista fica sem status. Devolve quantos atletas mudaram.
+   */
+  async definirStatus(desfalques: ReadonlyMap<string, StatusDoAtleta>): Promise<number> {
+    const mudaram: AtletaDoMercado[] = [];
+    for (const atleta of await this.atletas()) {
+      const novo = desfalques.get(atleta.id);
+      if (JSON.stringify(atleta.status ?? null) === JSON.stringify(novo ?? null)) continue;
+      if (novo) atleta.status = novo;
+      else delete atleta.status;
+      mudaram.push(atleta);
+    }
+    await this.#arm.salvarAtletas(mudaram);
+    return mudaram.length;
   }
 
   /** Os times de um dono nesta competição. */
