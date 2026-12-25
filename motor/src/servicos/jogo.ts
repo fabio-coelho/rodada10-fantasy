@@ -1,0 +1,292 @@
+import { randomUUID } from 'node:crypto';
+import type {
+  Armazenamento,
+  AtletaDoMercado,
+  EscalacaoDaRodada,
+  EscalacaoSalva,
+  Mercado,
+  PontuacaoDoAtleta,
+  PontuacoesDaRodada,
+  Time,
+} from '../armazenamento/armazenamento.ts';
+import { PATRIMONIO_INICIAL, validarEscalacao, type Escalacao } from '../regras/escalacao.ts';
+import { pontuarTime, type DesempenhoNaRodada, type PontuacaoDoTime } from '../regras/time.ts';
+import { arredondar, type Posicao } from '../regras/tipos.ts';
+import { variacaoDePreco } from '../regras/valorizacao.ts';
+
+export type CodigoDeErro =
+  | 'temporada_nao_aberta'
+  | 'mercado_fechado'
+  | 'mercado_aberto'
+  | 'time_inexistente'
+  | 'atleta_inexistente'
+  | 'escalacao_invalida'
+  | 'sem_escalacao_na_rodada'
+  | 'rodada_incompleta';
+
+export class ErroDeJogo extends Error {
+  readonly codigo: CodigoDeErro;
+  readonly detalhes: readonly string[];
+
+  constructor(codigo: CodigoDeErro, detalhes: readonly string[] = []) {
+    super(detalhes.length ? `${codigo}: ${detalhes.join(', ')}` : codigo);
+    this.codigo = codigo;
+    this.detalhes = detalhes;
+  }
+}
+
+export interface AtletaInicial {
+  id: string;
+  nome: string;
+  clubeId: string;
+  posicao: Posicao;
+  preco: number;
+  jogos?: number;
+  media?: number;
+  ultimaPontuacao?: number;
+}
+
+export interface AtletaComPontuacao extends PontuacaoDoAtleta {
+  id: string;
+}
+
+/**
+ * O ciclo do jogo numa competição:
+ * mercado aberto -> fecharMercado -> pontuações da rodada -> fecharRodada -> mercado aberto.
+ */
+export class Jogo {
+  readonly #arm: Armazenamento;
+  readonly competicao: string;
+
+  constructor(armazenamento: Armazenamento, competicao: string) {
+    this.#arm = armazenamento;
+    this.competicao = competicao;
+  }
+
+  /** Cria o mercado com os preços iniciais e abre para a rodada informada. */
+  async abrirTemporada(atletas: readonly AtletaInicial[], rodada: number): Promise<void> {
+    await this.#arm.salvarAtletas(
+      atletas.map((a) => {
+        const jogos = a.jogos ?? 0;
+        const media = a.media ?? 0;
+        return {
+          competicao: this.competicao,
+          id: a.id,
+          nome: a.nome,
+          clubeId: a.clubeId,
+          posicao: a.posicao,
+          preco: a.preco,
+          variacao: 0,
+          jogos,
+          somaDePontos: arredondar(media * jogos),
+          media,
+          ultimaPontuacao: a.ultimaPontuacao ?? 0,
+          rodadaAplicada: rodada - 1,
+        };
+      }),
+    );
+    await this.#arm.salvarMercado({ competicao: this.competicao, rodada, status: 'aberto' });
+  }
+
+  async mercado(): Promise<Mercado> {
+    const mercado = await this.#arm.mercado(this.competicao);
+    if (!mercado) throw new ErroDeJogo('temporada_nao_aberta');
+    return mercado;
+  }
+
+  atletas(): Promise<AtletaDoMercado[]> {
+    return this.#arm.atletas(this.competicao);
+  }
+
+  async criarTime(dono: string, nome: string): Promise<Time> {
+    const mercado = await this.mercado();
+    const time: Time = {
+      id: randomUUID(),
+      competicao: this.competicao,
+      dono,
+      nome,
+      patrimonio: PATRIMONIO_INICIAL,
+      escalacao: null,
+      rodadaAplicada: mercado.rodada - 1,
+    };
+    await this.#arm.salvarTime(time);
+    return time;
+  }
+
+  async time(timeId: string): Promise<Time> {
+    const time = await this.#arm.time(timeId);
+    if (!time || time.competicao !== this.competicao) throw new ErroDeJogo('time_inexistente');
+    return time;
+  }
+
+  /** Salva a escalação do time. Só com o mercado aberto, e aos preços do momento. */
+  async salvarEscalacao(timeId: string, pedido: EscalacaoSalva): Promise<Time> {
+    const mercado = await this.mercado();
+    if (mercado.status !== 'aberto') throw new ErroDeJogo('mercado_fechado');
+    const time = await this.time(timeId);
+
+    const escalacao = await this.#resolver(pedido);
+    const erros = validarEscalacao(escalacao, time.patrimonio);
+    if (erros.length > 0) throw new ErroDeJogo('escalacao_invalida', erros);
+
+    time.escalacao = {
+      esquema: pedido.esquema,
+      titulares: [...pedido.titulares],
+      capitaoId: pedido.capitaoId,
+      reservas: [...(pedido.reservas ?? [])],
+      ...(pedido.reservaDeLuxoId ? { reservaDeLuxoId: pedido.reservaDeLuxoId } : {}),
+    };
+    await this.#arm.salvarTime(time);
+    return time;
+  }
+
+  /** Fecha o mercado e congela a escalação de cada time para a rodada. */
+  async fecharMercado(): Promise<{ rodada: number; timesEscalados: number }> {
+    const mercado = await this.mercado();
+    if (mercado.status !== 'aberto') throw new ErroDeJogo('mercado_fechado');
+
+    const atletas = new Map((await this.atletas()).map((a) => [a.id, a]));
+    const congeladas: EscalacaoDaRodada[] = [];
+    for (const time of await this.#arm.times(this.competicao)) {
+      if (!time.escalacao) continue;
+      const daTabela = (id: string) => {
+        const atleta = atletas.get(id);
+        // Atleta que saiu do mercado segue na escalação, mas não pontua.
+        return { id, posicao: atleta?.posicao ?? ('mei' as Posicao), preco: atleta?.preco ?? 0 };
+      };
+      congeladas.push({
+        competicao: this.competicao,
+        rodada: mercado.rodada,
+        timeId: time.id,
+        escalacao: {
+          esquema: time.escalacao.esquema,
+          titulares: time.escalacao.titulares.map(daTabela),
+          capitaoId: time.escalacao.capitaoId,
+          reservas: time.escalacao.reservas.map(daTabela),
+          reservaDeLuxoId: time.escalacao.reservaDeLuxoId,
+        },
+        pontuacao: null,
+      });
+    }
+    // As cópias são gravadas antes de o mercado constar como fechado: se algo
+    // falhar no meio, repetir a chamada refaz as cópias sem perder nada.
+    await this.#arm.salvarEscalacoesDaRodada(congeladas);
+    await this.#arm.salvarMercado({ ...mercado, status: 'fechado' });
+    return { rodada: mercado.rodada, timesEscalados: congeladas.length };
+  }
+
+  /** Grava as pontuações da rodada em andamento. Pode ser chamada a cada leitura das parciais. */
+  async registrarPontuacoes(atletas: readonly AtletaComPontuacao[], completa: boolean): Promise<void> {
+    const mercado = await this.mercado();
+    if (mercado.status !== 'fechado') throw new ErroDeJogo('mercado_aberto');
+    await this.#arm.salvarPontuacoes({
+      competicao: this.competicao,
+      rodada: mercado.rodada,
+      atletas: Object.fromEntries(
+        atletas.map((a) => [a.id, { pontos: a.pontos, entrouEmCampo: a.entrouEmCampo, scouts: a.scouts }]),
+      ),
+      completa,
+      definitiva: false,
+      atualizadoEm: new Date().toISOString(),
+    });
+  }
+
+  /** Pontuações dos atletas numa rodada, ou null se ainda não há nenhuma. */
+  pontuacoes(rodada: number): Promise<PontuacoesDaRodada | null> {
+    return this.#arm.pontuacoes(this.competicao, rodada);
+  }
+
+  /** Pontuação do time numa rodada: parcial enquanto a rodada corre, definitiva depois de fechada. */
+  async pontuacaoDoTime(timeId: string, rodada: number): Promise<PontuacaoDoTime & { definitiva: boolean }> {
+    const congelada = await this.#arm.escalacaoDaRodada(this.competicao, rodada, timeId);
+    if (!congelada) throw new ErroDeJogo('sem_escalacao_na_rodada');
+    if (congelada.pontuacao) return { ...congelada.pontuacao, definitiva: true };
+    const pontuacoes = await this.#arm.pontuacoes(this.competicao, rodada);
+    return { ...pontuarTime(congelada.escalacao, desempenhos(pontuacoes?.atletas ?? {})), definitiva: false };
+  }
+
+  /**
+   * Fecha a rodada: pontuação definitiva dos times, valorização dos atletas,
+   * patrimônio dos times e reabertura do mercado para a rodada seguinte.
+   * Repetir a chamada depois de uma falha não aplica nada duas vezes.
+   */
+  async fecharRodada(): Promise<{ rodada: number; timesPontuados: number; atletasComNovoPreco: number }> {
+    const mercado = await this.mercado();
+    if (mercado.status !== 'fechado') throw new ErroDeJogo('mercado_aberto');
+    const rodada = mercado.rodada;
+    const pontuacoes = await this.#arm.pontuacoes(this.competicao, rodada);
+    if (!pontuacoes?.completa) throw new ErroDeJogo('rodada_incompleta');
+    const desempenho = desempenhos(pontuacoes.atletas);
+
+    // 1. Pontuação definitiva de cada time.
+    const congeladas = await this.#arm.escalacoesDaRodada(this.competicao, rodada);
+    for (const congelada of congeladas) congelada.pontuacao = pontuarTime(congelada.escalacao, desempenho);
+    await this.#arm.salvarEscalacoesDaRodada(congeladas);
+
+    // 2. Valorização. A variação fica gravada no atleta, com a rodada em que foi aplicada.
+    const atletas = await this.atletas();
+    const alterados: AtletaDoMercado[] = [];
+    for (const atleta of atletas) {
+      if (atleta.rodadaAplicada >= rodada) continue;
+      const feito = pontuacoes.atletas[atleta.id];
+      const entrou = feito?.entrouEmCampo === true;
+      atleta.variacao = variacaoDePreco({
+        pontos: feito?.pontos ?? 0,
+        pontosDoJogoAnterior: atleta.ultimaPontuacao,
+        precoAntes: atleta.preco,
+        jogosAntes: atleta.jogos,
+        entrouEmCampo: entrou,
+      });
+      atleta.preco = arredondar(atleta.preco + atleta.variacao);
+      if (entrou) {
+        atleta.jogos += 1;
+        atleta.somaDePontos = arredondar(atleta.somaDePontos + feito!.pontos);
+        atleta.media = arredondar(atleta.somaDePontos / atleta.jogos);
+        atleta.ultimaPontuacao = feito!.pontos;
+      }
+      atleta.rodadaAplicada = rodada;
+      alterados.push(atleta);
+    }
+    await this.#arm.salvarAtletas(alterados);
+
+    // 3. Patrimônio: cada time ganha ou perde a variação dos titulares que escalou.
+    const variacao = new Map(atletas.map((a) => [a.id, a.rodadaAplicada === rodada ? a.variacao : 0]));
+    const titularesPorTime = new Map(congeladas.map((c) => [c.timeId, c.escalacao.titulares.map((t) => t.id)]));
+    const times = (await this.#arm.times(this.competicao)).filter((time) => time.rodadaAplicada < rodada);
+    for (const time of times) {
+      const ganho = (titularesPorTime.get(time.id) ?? []).reduce((soma, id) => soma + (variacao.get(id) ?? 0), 0);
+      time.patrimonio = arredondar(time.patrimonio + ganho);
+      time.rodadaAplicada = rodada;
+    }
+    await this.#arm.salvarTimes(times);
+
+    // 4. A rodada vira definitiva e o mercado reabre.
+    await this.#arm.salvarPontuacoes({ ...pontuacoes, definitiva: true });
+    await this.#arm.salvarMercado({ competicao: this.competicao, rodada: rodada + 1, status: 'aberto' });
+    return { rodada, timesPontuados: congeladas.length, atletasComNovoPreco: alterados.filter((a) => a.variacao !== 0).length };
+  }
+
+  /** Troca os identificadores da escalação por posição e preço atuais do mercado. */
+  async #resolver(pedido: EscalacaoSalva): Promise<Escalacao> {
+    const reservas = pedido.reservas ?? [];
+    const ids = [...new Set([...pedido.titulares, ...reservas])];
+    const encontrados = new Map((await this.#arm.atletasPorId(this.competicao, ids)).map((a) => [a.id, a]));
+    const faltando = ids.filter((id) => !encontrados.has(id));
+    if (faltando.length > 0) throw new ErroDeJogo('atleta_inexistente', faltando);
+    const daTabela = (id: string) => {
+      const atleta = encontrados.get(id)!;
+      return { id, posicao: atleta.posicao, preco: atleta.preco };
+    };
+    return {
+      esquema: pedido.esquema,
+      titulares: pedido.titulares.map(daTabela),
+      capitaoId: pedido.capitaoId,
+      reservas: reservas.map(daTabela),
+      reservaDeLuxoId: pedido.reservaDeLuxoId,
+    };
+  }
+}
+
+function desempenhos(atletas: Record<string, PontuacaoDoAtleta>): Map<string, DesempenhoNaRodada> {
+  return new Map(Object.entries(atletas).map(([id, a]) => [id, { pontos: a.pontos, entrouEmCampo: a.entrouEmCampo }]));
+}

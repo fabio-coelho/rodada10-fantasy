@@ -1,0 +1,11 @@
+node_modules/
+.env
+.env.*
+
+# Dados de terceiros, usados só para conferência e calibração interna.
+dados/historico-2026/
+dados/precos/
+
+# Amostras baixadas do provedor de estatísticas.
+dados/sportmonks-amostra/
+dados/ingestao/

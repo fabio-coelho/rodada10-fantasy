@@ -1,0 +1,20 @@
+{
+  "name": "rodada10-fantasy",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test \"motor/test/*.test.ts\"",
+    "ingerir": "node motor/scripts/ingerir.ts",
+    "ao-vivo": "node motor/scripts/ao-vivo.ts",
+    "precos": "node motor/scripts/precos-iniciais.ts",
+    "simular": "node motor/scripts/simular.ts",
+    "servidor": "node motor/scripts/servidor.ts",
+    "operar": "node motor/scripts/operar.ts"
+  },
+  "dependencies": {
+    "mongodb": "^8.0.0"
+  }
+}

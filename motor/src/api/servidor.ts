@@ -1,0 +1,181 @@
+import { createServer, type IncomingMessage, type Server } from 'node:http';
+import type { AtletaDoMercado, Time } from '../armazenamento/armazenamento.ts';
+import type { Posicao } from '../regras/tipos.ts';
+import { ErroDeJogo, type CodigoDeErro, type Jogo } from '../servicos/jogo.ts';
+
+/**
+ * API HTTP do motor, para ser chamada pelo servidor do Rodada10 (não pelo
+ * navegador): não tem autenticação própria e confia no "dono" informado.
+ * Os nomes dos campos seguem o formato que o site já consumia.
+ *
+ *   GET  /mercado/status
+ *   GET  /atletas/mercado
+ *   GET  /atletas/pontuados            (rodada em andamento ou ?rodada=N)
+ *   POST /times                        { dono, nome }
+ *   GET  /times/:id
+ *   PUT  /times/:id/escalacao          { esquema, titulares, capitao_id, reservas?, reserva_de_luxo_id? }
+ *   GET  /times/:id/rodadas/:rodada
+ *
+ * Fechar mercado e fechar rodada não ficam na API: são tarefas agendadas.
+ */
+
+export const POSICAO_ID: Record<Posicao, number> = { gol: 1, lat: 2, zag: 3, mei: 4, ata: 5, tec: 6 };
+const STATUS_DO_MERCADO = { aberto: 1, fechado: 2 } as const;
+
+const HTTP_DO_ERRO: Record<CodigoDeErro, number> = {
+  temporada_nao_aberta: 409,
+  mercado_fechado: 409,
+  mercado_aberto: 409,
+  rodada_incompleta: 409,
+  time_inexistente: 404,
+  sem_escalacao_na_rodada: 404,
+  atleta_inexistente: 422,
+  escalacao_invalida: 422,
+};
+
+class ErroHttp extends Error {
+  readonly status: number;
+  constructor(status: number, mensagem: string) {
+    super(mensagem);
+    this.status = status;
+  }
+}
+
+const atletaDoMercado = (a: AtletaDoMercado) => ({
+  atleta_id: a.id,
+  apelido: a.nome,
+  clube_id: a.clubeId,
+  posicao_id: POSICAO_ID[a.posicao],
+  preco_num: a.preco,
+  variacao_num: a.variacao,
+  media_num: a.media,
+  jogos_num: a.jogos,
+  pontos_num: a.ultimaPontuacao,
+});
+
+const timeDaApi = (t: Time) => ({
+  time_id: t.id,
+  dono: t.dono,
+  nome: t.nome,
+  patrimonio: t.patrimonio,
+  escalacao: t.escalacao && {
+    esquema: t.escalacao.esquema,
+    titulares: t.escalacao.titulares,
+    capitao_id: t.escalacao.capitaoId,
+    reservas: t.escalacao.reservas,
+    reserva_de_luxo_id: t.escalacao.reservaDeLuxoId ?? null,
+  },
+});
+
+async function corpoJson(req: IncomingMessage): Promise<Record<string, unknown>> {
+  const partes: Buffer[] = [];
+  let tamanho = 0;
+  for await (const parte of req) {
+    tamanho += parte.length;
+    if (tamanho > 100_000) throw new ErroHttp(413, 'corpo_grande_demais');
+    partes.push(parte);
+  }
+  try {
+    const corpo = JSON.parse(Buffer.concat(partes).toString('utf8'));
+    if (corpo && typeof corpo === 'object' && !Array.isArray(corpo)) return corpo;
+  } catch {
+    // cai no erro abaixo
+  }
+  throw new ErroHttp(400, 'json_invalido');
+}
+
+const texto = (valor: unknown, campo: string): string => {
+  if (typeof valor !== 'string' || valor.trim() === '' || valor.length > 200) throw new ErroHttp(400, `campo_invalido: ${campo}`);
+  return valor.trim();
+};
+const listaDeIds = (valor: unknown, campo: string): string[] => {
+  if (!Array.isArray(valor) || valor.length > 20) throw new ErroHttp(400, `campo_invalido: ${campo}`);
+  return valor.map((v) => texto(typeof v === 'number' ? String(v) : v, campo));
+};
+
+async function rotear(jogo: Jogo, metodo: string, url: URL, req: IncomingMessage): Promise<[number, unknown]> {
+  const partes = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
+  const rota = `${metodo} /${partes.map((p, i) => (partes[0] === 'times' && (i === 1 || i === 3) ? ':x' : p)).join('/')}`;
+
+  switch (rota) {
+    case 'GET /mercado/status': {
+      const mercado = await jogo.mercado();
+      return [200, { rodada_atual: mercado.rodada, status_mercado: STATUS_DO_MERCADO[mercado.status], status: mercado.status }];
+    }
+    case 'GET /atletas/mercado': {
+      const mercado = await jogo.mercado();
+      return [200, { rodada_atual: mercado.rodada, atletas: (await jogo.atletas()).map(atletaDoMercado) }];
+    }
+    case 'GET /atletas/pontuados': {
+      const pedida = url.searchParams.get('rodada');
+      const rodada = pedida === null ? (await jogo.mercado()).rodada : Number(pedida);
+      if (!Number.isInteger(rodada) || rodada < 1) throw new ErroHttp(400, 'campo_invalido: rodada');
+      const pontuacoes = await jogo.pontuacoes(rodada);
+      return [
+        200,
+        {
+          rodada,
+          definitiva: pontuacoes?.definitiva ?? false,
+          atualizado_em: pontuacoes?.atualizadoEm ?? null,
+          atletas: Object.fromEntries(
+            Object.entries(pontuacoes?.atletas ?? {}).map(([id, a]) => [
+              id,
+              { pontuacao: a.pontos, entrou_em_campo: a.entrouEmCampo, scout: a.scouts ?? {} },
+            ]),
+          ),
+        },
+      ];
+    }
+    case 'POST /times': {
+      const corpo = await corpoJson(req);
+      return [201, timeDaApi(await jogo.criarTime(texto(corpo.dono, 'dono'), texto(corpo.nome, 'nome')))];
+    }
+    case 'GET /times/:x':
+      return [200, timeDaApi(await jogo.time(partes[1]))];
+    case 'PUT /times/:x/escalacao': {
+      const corpo = await corpoJson(req);
+      const time = await jogo.salvarEscalacao(partes[1], {
+        esquema: texto(corpo.esquema, 'esquema') as never,
+        titulares: listaDeIds(corpo.titulares, 'titulares'),
+        capitaoId: texto(typeof corpo.capitao_id === 'number' ? String(corpo.capitao_id) : corpo.capitao_id, 'capitao_id'),
+        reservas: corpo.reservas === undefined ? [] : listaDeIds(corpo.reservas, 'reservas'),
+        ...(corpo.reserva_de_luxo_id ? { reservaDeLuxoId: texto(corpo.reserva_de_luxo_id, 'reserva_de_luxo_id') } : {}),
+      });
+      return [200, timeDaApi(time)];
+    }
+    case 'GET /times/:x/rodadas/:x': {
+      const rodada = Number(partes[3]);
+      if (!Number.isInteger(rodada) || rodada < 1) throw new ErroHttp(400, 'campo_invalido: rodada');
+      await jogo.time(partes[1]);
+      const p = await jogo.pontuacaoDoTime(partes[1], rodada);
+      return [200, { time_id: partes[1], rodada, ...p }];
+    }
+    default:
+      throw new ErroHttp(404, 'rota_inexistente');
+  }
+}
+
+export function criarServidor(jogo: Jogo): Server {
+  return createServer(async (req, res) => {
+    let status = 500;
+    let corpo: unknown = { erro: 'erro_interno' };
+    try {
+      [status, corpo] = await rotear(jogo, req.method ?? 'GET', new URL(req.url ?? '/', 'http://motor'), req);
+    } catch (erro) {
+      if (erro instanceof ErroDeJogo) {
+        status = HTTP_DO_ERRO[erro.codigo];
+        corpo = { erro: erro.codigo, detalhes: erro.detalhes };
+      } else if (erro instanceof ErroHttp) {
+        status = erro.status;
+        corpo = { erro: erro.message };
+      } else if (erro instanceof URIError) {
+        status = 400;
+        corpo = { erro: 'endereco_invalido' };
+      } else {
+        console.error(erro);
+      }
+    }
+    res.writeHead(status, { 'content-type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify(corpo));
+  });
+}

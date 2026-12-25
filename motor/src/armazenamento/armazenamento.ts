@@ -1,0 +1,99 @@
+import type { Escalacao, Esquema } from '../regras/escalacao.ts';
+import type { PontuacaoDoTime } from '../regras/time.ts';
+import type { Posicao } from '../regras/tipos.ts';
+
+/**
+ * Tudo é separado por competição (por exemplo "liga-8:28083"), para que o
+ * mesmo motor rode mais de um campeonato ao mesmo tempo.
+ */
+
+export interface AtletaDoMercado {
+  competicao: string;
+  id: string;
+  nome: string;
+  clubeId: string;
+  posicao: Posicao;
+  preco: number;
+  /** Variação aplicada no último fechamento de rodada. */
+  variacao: number;
+  jogos: number;
+  somaDePontos: number;
+  media: number;
+  ultimaPontuacao: number;
+  /** Última rodada cuja valorização já foi aplicada; evita aplicar duas vezes. */
+  rodadaAplicada: number;
+}
+
+export interface Mercado {
+  competicao: string;
+  rodada: number;
+  status: 'aberto' | 'fechado';
+}
+
+/** A escalação como o usuário salva: só os identificadores. */
+export interface EscalacaoSalva {
+  esquema: Esquema;
+  titulares: string[];
+  capitaoId: string;
+  reservas: string[];
+  reservaDeLuxoId?: string;
+}
+
+export interface Time {
+  id: string;
+  competicao: string;
+  dono: string;
+  nome: string;
+  /** Saldo mais o valor dos titulares escalados. Fica no mesmo documento da escalação. */
+  patrimonio: number;
+  escalacao: EscalacaoSalva | null;
+  rodadaAplicada: number;
+}
+
+/** Cópia imutável da escalação no fechamento do mercado, com posição e preço daquele momento. */
+export interface EscalacaoDaRodada {
+  competicao: string;
+  rodada: number;
+  timeId: string;
+  escalacao: Escalacao;
+  /** Preenchida no fechamento da rodada. */
+  pontuacao: PontuacaoDoTime | null;
+}
+
+export interface PontuacaoDoAtleta {
+  pontos: number;
+  entrouEmCampo: boolean;
+  scouts: Record<string, number>;
+}
+
+export interface PontuacoesDaRodada {
+  competicao: string;
+  rodada: number;
+  atletas: Record<string, PontuacaoDoAtleta>;
+  /** Todas as partidas da rodada estão encerradas. */
+  completa: boolean;
+  /** A rodada foi fechada: a pontuação não muda mais. */
+  definitiva: boolean;
+  atualizadoEm: string;
+}
+
+export interface Armazenamento {
+  atletas(competicao: string): Promise<AtletaDoMercado[]>;
+  atletasPorId(competicao: string, ids: readonly string[]): Promise<AtletaDoMercado[]>;
+  salvarAtletas(atletas: readonly AtletaDoMercado[]): Promise<void>;
+
+  mercado(competicao: string): Promise<Mercado | null>;
+  salvarMercado(mercado: Mercado): Promise<void>;
+
+  time(id: string): Promise<Time | null>;
+  times(competicao: string): Promise<Time[]>;
+  salvarTime(time: Time): Promise<void>;
+  salvarTimes(times: readonly Time[]): Promise<void>;
+
+  escalacaoDaRodada(competicao: string, rodada: number, timeId: string): Promise<EscalacaoDaRodada | null>;
+  escalacoesDaRodada(competicao: string, rodada: number): Promise<EscalacaoDaRodada[]>;
+  salvarEscalacoesDaRodada(escalacoes: readonly EscalacaoDaRodada[]): Promise<void>;
+
+  pontuacoes(competicao: string, rodada: number): Promise<PontuacoesDaRodada | null>;
+  salvarPontuacoes(pontuacoes: PontuacoesDaRodada): Promise<void>;
+}

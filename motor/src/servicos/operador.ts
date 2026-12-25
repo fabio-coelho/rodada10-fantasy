@@ -1,0 +1,81 @@
+import { pontuarPartidas, type PartidaPontuada } from '../ingestao/rodada.ts';
+import type { Jogo } from './jogo.ts';
+
+/** De onde vêm as partidas de uma rodada, no formato bruto do provedor. */
+export interface FonteDePartidas {
+  partidasDaRodada(numero: number): Promise<any[]>;
+}
+
+export type AcaoDoPasso =
+  | 'sem_partidas' // o provedor não tem partidas para a rodada do mercado
+  | 'aguardando' // mercado aberto, primeira partida ainda não começou
+  | 'parciais' // mercado fechado, pontuações atualizadas
+  | 'rodada_fechada'; // pontuação definitiva, valorização aplicada, mercado reaberto
+
+export interface ResultadoDoPasso {
+  acao: AcaoDoPasso;
+  rodada: number;
+  /** Verdadeiro se este passo foi o que fechou o mercado. */
+  fechouMercado: boolean;
+  partidas: PartidaPontuada[];
+  /** Início da primeira partida da rodada. */
+  primeiraPartida: Date | null;
+  /** A partir de quando a rodada pode ser fechada, se todas as partidas estiverem encerradas. */
+  fechamentoApos: Date | null;
+}
+
+const DURACAO_DA_PARTIDA_MS = 2 * 60 * 60 * 1000;
+
+const inicioDe = (partida: any): number =>
+  partida.starting_at_timestamp ? partida.starting_at_timestamp * 1000 : Date.parse(`${partida.starting_at}Z`);
+
+/**
+ * Um passo do ciclo da rodada. Olha o estado do jogo e o do provedor e faz o
+ * que estiver na hora de fazer, uma coisa de cada vez:
+ *
+ *   mercado aberto e a primeira partida começou  -> fecha o mercado
+ *   mercado fechado                              -> atualiza as pontuações
+ *   todas encerradas e passado o prazo de espera -> fecha a rodada
+ *
+ * Pode ser repetido à vontade e em qualquer intervalo: não guarda nada fora do
+ * armazenamento do jogo, e repetir depois de uma falha não aplica nada em dobro.
+ */
+export async function passo(opcoes: {
+  jogo: Jogo;
+  fonte: FonteDePartidas;
+  agora?: Date;
+  /** Tempo entre o fim da última partida e o fechamento, para correções do provedor. */
+  esperaMs: number;
+}): Promise<ResultadoDoPasso> {
+  const { jogo, fonte, esperaMs } = opcoes;
+  const agora = (opcoes.agora ?? new Date()).getTime();
+  const mercado = await jogo.mercado();
+  const brutas = await fonte.partidasDaRodada(mercado.rodada);
+  const base = { rodada: mercado.rodada, fechouMercado: false, partidas: [], primeiraPartida: null, fechamentoApos: null };
+  if (brutas.length === 0) return { ...base, acao: 'sem_partidas' };
+
+  const inicios = brutas.map(inicioDe);
+  const primeiraPartida = new Date(Math.min(...inicios));
+  const fechamentoApos = new Date(Math.max(...inicios) + DURACAO_DA_PARTIDA_MS + esperaMs);
+
+  let fechouMercado = false;
+  if (mercado.status === 'aberto') {
+    if (agora < primeiraPartida.getTime()) return { ...base, acao: 'aguardando', primeiraPartida, fechamentoApos };
+    await jogo.fecharMercado();
+    fechouMercado = true;
+  }
+
+  // As posições que valem são as do mercado do jogo, não as que o provedor informa na partida.
+  const pontuada = pontuarPartidas(brutas, await jogo.atletas());
+  await jogo.registrarPontuacoes(
+    pontuada.atletas.map((a) => ({ id: a.id, pontos: a.pontuacao, entrouEmCampo: a.entrouEmCampo, scouts: a.scouts })),
+    pontuada.completa,
+  );
+  const resultado = { ...base, fechouMercado, partidas: pontuada.partidas, primeiraPartida, fechamentoApos };
+
+  if (pontuada.completa && agora >= fechamentoApos.getTime()) {
+    await jogo.fecharRodada();
+    return { ...resultado, acao: 'rodada_fechada' };
+  }
+  return { ...resultado, acao: 'parciais' };
+}

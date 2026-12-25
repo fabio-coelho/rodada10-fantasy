@@ -1,0 +1,31 @@
+// Gerado a partir de dados/calibracao/coeficientes_valorizacao.json (temporadas 2024 a 2026).
+// Indice = jogos disputados pelo atleta antes da rodada; a ultima linha vale para 25 jogos ou mais.
+// variacao = a * pontos - b * pontosDoJogoAnterior - c * precoAntes
+export const COEFICIENTES: ReadonlyArray<{ a: number; b: number; c: number }> = [
+  { a: 0.3693, b: 0, c: 0.1208 },
+  { a: 0.2738, b: -0.0031, c: 0.1259 },
+  { a: 0.2439, b: 0.0448, c: 0.1116 },
+  { a: 0.2361, b: 0.0665, c: 0.1002 },
+  { a: 0.2279, b: 0.0829, c: 0.0949 },
+  { a: 0.2114, b: 0.1076, c: 0.0552 },
+  { a: 0.2003, b: 0.1112, c: 0.0478 },
+  { a: 0.1915, b: 0.113, c: 0.0411 },
+  { a: 0.1844, b: 0.114, c: 0.0385 },
+  { a: 0.1795, b: 0.1163, c: 0.035 },
+  { a: 0.1743, b: 0.1176, c: 0.031 },
+  { a: 0.1709, b: 0.1175, c: 0.0296 },
+  { a: 0.1673, b: 0.1185, c: 0.028 },
+  { a: 0.1643, b: 0.1193, c: 0.0265 },
+  { a: 0.1619, b: 0.1186, c: 0.0258 },
+  { a: 0.1585, b: 0.1184, c: 0.024 },
+  { a: 0.1562, b: 0.1203, c: 0.0223 },
+  { a: 0.1553, b: 0.1183, c: 0.0225 },
+  { a: 0.1537, b: 0.1197, c: 0.0197 },
+  { a: 0.1514, b: 0.1203, c: 0.0183 },
+  { a: 0.151, b: 0.1207, c: 0.0173 },
+  { a: 0.1507, b: 0.1228, c: 0.0164 },
+  { a: 0.1493, b: 0.1224, c: 0.0154 },
+  { a: 0.149, b: 0.1211, c: 0.015 },
+  { a: 0.148, b: 0.1232, c: 0.014 },
+  { a: 0.1456, b: 0.1228, c: 0.0136 },
+];

@@ -1,0 +1,94 @@
+import assert from 'node:assert/strict';
+import type { AddressInfo } from 'node:net';
+import { after, before, test } from 'node:test';
+import { criarServidor } from '../src/api/servidor.ts';
+import { ArmazenamentoEmMemoria } from '../src/armazenamento/memoria.ts';
+import type { Posicao } from '../src/regras/tipos.ts';
+import { Jogo } from '../src/servicos/jogo.ts';
+
+// 4-4-2: 1 gol, 2 lat, 2 zag, 4 mei, 2 ata, 1 tec, a 5 moedas cada.
+const POSICOES: Posicao[] = ['gol', 'lat', 'lat', 'zag', 'zag', 'mei', 'mei', 'mei', 'mei', 'ata', 'ata', 'tec'];
+const ATLETAS = POSICOES.map((posicao, i) => ({ id: `a${i + 1}`, nome: `Atleta ${i + 1}`, clubeId: 'c1', posicao, preco: 5 }));
+const IDS = ATLETAS.map((a) => a.id);
+
+const jogo = new Jogo(new ArmazenamentoEmMemoria(), 'teste-api');
+const servidor = criarServidor(jogo);
+let base = '';
+
+const chamar = async (metodo: string, caminho: string, corpo?: unknown) => {
+  const resposta = await fetch(base + caminho, {
+    method: metodo,
+    headers: { 'content-type': 'application/json' },
+    body: corpo === undefined ? undefined : JSON.stringify(corpo),
+  });
+  return { status: resposta.status, json: (await resposta.json()) as any };
+};
+
+before(async () => {
+  await new Promise<void>((pronto) => servidor.listen(0, '127.0.0.1', pronto));
+  base = `http://127.0.0.1:${(servidor.address() as AddressInfo).port}`;
+});
+after(() => servidor.close());
+
+test('API: uma rodada inteira pelo HTTP', async () => {
+  assert.deepEqual((await chamar('GET', '/mercado/status')).json, { erro: 'temporada_nao_aberta', detalhes: [] });
+  await jogo.abrirTemporada(ATLETAS, 1);
+
+  const status = await chamar('GET', '/mercado/status');
+  assert.deepEqual(status.json, { rodada_atual: 1, status_mercado: 1, status: 'aberto' });
+
+  const mercado = await chamar('GET', '/atletas/mercado');
+  assert.equal(mercado.json.atletas.length, 12);
+  assert.deepEqual(mercado.json.atletas.find((a: any) => a.atleta_id === 'a12'), {
+    atleta_id: 'a12', apelido: 'Atleta 12', clube_id: 'c1', posicao_id: 6,
+    preco_num: 5, variacao_num: 0, media_num: 0, jogos_num: 0, pontos_num: 0,
+  });
+
+  const criado = await chamar('POST', '/times', { dono: 'usuario-1', nome: 'Time do Teste' });
+  assert.equal(criado.status, 201);
+  assert.equal(criado.json.patrimonio, 100);
+  const id = criado.json.time_id;
+
+  // Escalação inválida: capitão é o técnico.
+  const invalida = await chamar('PUT', `/times/${id}/escalacao`, { esquema: '4-4-2', titulares: IDS, capitao_id: 'a12' });
+  assert.equal(invalida.status, 422);
+  assert.equal(invalida.json.erro, 'escalacao_invalida');
+  assert.deepEqual(invalida.json.detalhes, ['tecnico_capitao']);
+
+  const salva = await chamar('PUT', `/times/${id}/escalacao`, { esquema: '4-4-2', titulares: IDS, capitao_id: 'a10' });
+  assert.equal(salva.status, 200);
+  assert.equal(salva.json.escalacao.capitao_id, 'a10');
+  assert.deepEqual((await chamar('GET', `/times/${id}`)).json, salva.json);
+
+  await jogo.fecharMercado();
+  assert.equal((await chamar('GET', '/mercado/status')).json.status_mercado, 2);
+  const tarde = await chamar('PUT', `/times/${id}/escalacao`, { esquema: '4-4-2', titulares: IDS, capitao_id: 'a9' });
+  assert.equal(tarde.status, 409);
+  assert.equal(tarde.json.erro, 'mercado_fechado');
+
+  await jogo.registrarPontuacoes(IDS.map((i) => ({ id: i, pontos: 2, entrouEmCampo: true, scouts: { DS: 1 } })), false);
+  const parcial = await chamar('GET', `/times/${id}/rodadas/1`);
+  assert.equal(parcial.json.total, 11 * 2 + 3); // 11 a 2 pontos e o capitão a 3
+  assert.equal(parcial.json.definitiva, false);
+  const pontuados = await chamar('GET', '/atletas/pontuados');
+  assert.deepEqual(pontuados.json.atletas.a1, { pontuacao: 2, entrou_em_campo: true, scout: { DS: 1 } });
+  assert.equal(pontuados.json.definitiva, false);
+
+  await jogo.registrarPontuacoes(IDS.map((i) => ({ id: i, pontos: 2, entrouEmCampo: true, scouts: { DS: 1 } })), true);
+  await jogo.fecharRodada();
+  const final = await chamar('GET', `/times/${id}/rodadas/1`);
+  assert.equal(final.json.total, 25);
+  assert.equal(final.json.definitiva, true);
+  assert.equal((await chamar('GET', '/atletas/pontuados?rodada=1')).json.definitiva, true);
+  assert.deepEqual((await chamar('GET', '/mercado/status')).json, { rodada_atual: 2, status_mercado: 1, status: 'aberto' });
+});
+
+test('API: erros de entrada', async () => {
+  assert.equal((await chamar('GET', '/nada')).status, 404);
+  assert.equal((await chamar('GET', '/times/nao-existe')).status, 404);
+  assert.equal((await chamar('GET', '/times/nao-existe/rodadas/1')).json.erro, 'time_inexistente');
+  assert.equal((await chamar('POST', '/times', { dono: 'x' })).status, 400);
+  assert.equal((await chamar('GET', '/atletas/pontuados?rodada=abc')).status, 400);
+  const semJson = await fetch(base + '/times', { method: 'POST', body: 'isto não é json' });
+  assert.equal(semJson.status, 400);
+});

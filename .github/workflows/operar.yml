@@ -1,0 +1,42 @@
+# Tarefa agendada da rodada: dá um passo do ciclo (fechar mercado, parciais,
+# fechar rodada) e guarda o estado do jogo na pasta estado/ do próprio repositório.
+name: Operar rodada
+
+on:
+  schedule:
+    # A cada 10 minutos. O GitHub pode atrasar ou pular execuções em horários de pico.
+    - cron: '*/10 * * * *'
+  workflow_dispatch:
+
+# Um passo de cada vez: uma execução nunca roda junto com a anterior.
+concurrency:
+  group: operar-rodada
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+jobs:
+  passo:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci --omit=dev
+      - name: Um passo da rodada
+        run: node motor/scripts/operar.ts --estado estado/liga-8.json
+        env:
+          SPORTMONKS_TOKEN: ${{ secrets.SPORTMONKS_TOKEN }}
+      - name: Guardar o estado
+        run: |
+          git config user.name "motor-rodada10"
+          git config user.email "motor-rodada10@users.noreply.github.com"
+          git add estado
+          if ! git diff --cached --quiet; then
+            git commit -m "estado: $(tail -n 1 estado/registro.log | cut -c 27-)"
+            git push
+          fi
