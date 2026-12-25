@@ -20,7 +20,7 @@
   nav button { font: inherit; background: none; border: 0; padding: 12px 14px; cursor: pointer; color: var(--suave); border-bottom: 3px solid transparent; }
   nav button.ativa { color: var(--marca); border-bottom-color: var(--marca); font-weight: 600; }
   main { padding: 16px; max-width: 1280px; margin: 0 auto; }
-  .colunas { display: grid; grid-template-columns: minmax(320px, 420px) 1fr; gap: 16px; align-items: start; }
+  .colunas { display: grid; grid-template-columns: minmax(360px, 460px) 1fr; gap: 16px; align-items: start; }
   @media (max-width: 860px) { .colunas { grid-template-columns: 1fr; } }
   .cartao { background: var(--cartao); border: 1px solid var(--borda); border-radius: 10px; padding: 14px; }
   .cartao h2 { font-size: 15px; margin: 0 0 10px; }
@@ -61,6 +61,31 @@
   .etiqueta { font-size: 11px; padding: 2px 7px; border-radius: 999px; background: var(--fundo); color: var(--suave); }
   .scouts { color: var(--suave); font-size: 12px; }
   .oculto { display: none; }
+  .campo { position: relative; margin-top: 10px; padding: 18px 4px 14px; border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; gap: 14px;
+    background: repeating-linear-gradient(180deg, #2f8f5b 0 58px, #2a8554 58px 116px); box-shadow: inset 0 0 0 2px #ffffff99; }
+  /* Meio círculo do centro do campo, em cima, e a grande área, embaixo. */
+  .campo::before, .campo::after { content: ""; position: absolute; left: 50%; transform: translateX(-50%); border: 2px solid #ffffff66; pointer-events: none; }
+  .campo::before { top: -46px; width: 92px; height: 92px; border-radius: 50%; }
+  .campo::after { bottom: 0; width: 52%; height: 74px; border-bottom: 0; }
+  .linha { display: flex; justify-content: space-evenly; position: relative; z-index: 1; }
+  .jogador { position: relative; width: 78px; text-align: center; font-size: 11.5px; color: #fff; }
+  .jogador .disco { width: 40px; height: 40px; margin: 0 auto 3px; border-radius: 50%; background: #fff; display: grid; place-items: center; box-shadow: 0 1px 3px #0005; }
+  .jogador .disco .escudo { width: 26px; height: 26px; margin: 0; }
+  .jogador .nome { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; background: #0000008c; border-radius: 4px; padding: 1px 4px; }
+  .jogador .valor { display: block; font-size: 11px; font-variant-numeric: tabular-nums; }
+  .jogador .mini { position: absolute; top: -5px; padding: 0 5px; font-size: 10px; line-height: 16px; border-radius: 9px; }
+  .jogador .mini.c { left: 5px; } .jogador .mini.x { right: 5px; }
+  .jogador.desfalque .disco { box-shadow: 0 0 0 3px var(--alerta); }
+  .jogador.vazio { cursor: pointer; }
+  .jogador.vazio * { pointer-events: none; }
+  .jogador.vazio .disco { background: #ffffff2e; border: 2px dashed #fff; color: #fff; font-size: 20px; box-shadow: none; }
+  .jogador.vazio:hover .disco { background: #ffffff5c; }
+  .tecnico { position: absolute; right: 2px; bottom: 12px; z-index: 1; }
+  .banco { display: flex; justify-content: space-evenly; margin-top: 12px; }
+  .banco .jogador { color: var(--texto); }
+  .banco .jogador .nome { background: var(--fundo); }
+  .banco .jogador .disco { box-shadow: 0 0 0 1px var(--borda); }
+  .banco .jogador.vazio .disco { border-color: var(--borda); color: var(--suave); background: var(--fundo); }
 </style>
 </head>
 <body>
@@ -223,24 +248,31 @@ function desenharTime() {
   $('saldo').textContent = moeda(saldo);
   $('saldo').className = saldo < -0.004 ? 'negativo' : '';
   $('esquema').innerHTML = Object.keys(estado.esquemas).map((s) => `<option${s === e.esquema ? ' selected' : ''}>${s}</option>`).join('');
-  $('vagas').innerHTML = POSICOES.map(([posicaoId, chave, nome]) => {
-    const total = estado.esquemas[e.esquema]?.[chave] ?? 0;
-    if (!total) return '';
-    const escalados = e.titulares.filter((id) => estado.porId.get(id)?.posicao_id === posicaoId);
-    const linhas = Array.from({ length: total }, (_, i) => {
-      const a = estado.porId.get(escalados[i]);
-      if (!a) return `<div class="vaga vazia" data-filtrar="${posicaoId}">Escolher ${nome.toLowerCase().replace(/s$/, '').replace('laterai', 'lateral')}</div>`;
-      const capitao = posicaoId === 6 ? '' : `<button class="mini${e.capitao === a.atleta_id ? ' capitao' : ''}" data-capitao="${texto(a.atleta_id)}" title="Capitão: pontuação vezes 1,5">C</button>`;
-      return `<div class="vaga">${escudo(a.clube_id)}<span class="nome">${texto(a.apelido)}${desfalque(a)}</span><span class="preco">${moeda(a.preco_num)}</span>${capitao}<button class="mini" data-tirar="${texto(a.atleta_id)}" title="Tirar do time">✕</button></div>`;
-    }).join('');
-    return `<div class="grupo"><small>${nome}</small>${linhas}</div>`;
-  }).join('') + `<div class="grupo"><small>Banco de reservas (opcional, não custa patrimônio)</small>${POSICOES.map(([posicaoId, chave]) => {
+  // Campinho: atacantes em cima, goleiro embaixo; na linha de defesa os laterais ficam nas pontas.
+  const titularesDe = (posicaoId) => {
+    const chave = POSICOES.find((p) => p[0] === posicaoId)[1];
+    const escalados = e.titulares.filter((id) => estado.porId.get(id)?.posicao_id === posicaoId).map((id) => estado.porId.get(id));
+    return Array.from({ length: estado.esquemas[e.esquema]?.[chave] ?? 0 }, (_, i) => ({ posicaoId, a: escalados[i] ?? null }));
+  };
+  const noCampo = ({ posicaoId, a }) => {
+    if (!a) return `<div class="jogador vazio" data-filtrar="${posicaoId}" title="Escolher ${SIGLA[posicaoId]}"><div class="disco">+</div><span class="nome">${SIGLA[posicaoId]}</span></div>`;
+    const capitao = posicaoId === 6 ? '' : `<button class="mini c${e.capitao === a.atleta_id ? ' capitao' : ''}" data-capitao="${texto(a.atleta_id)}" title="Capitão: pontuação vezes 1,5">C</button>`;
+    const fora = a.status ? ` desfalque" title="${texto(a.apelido)}: ${a.status === 'indisponivel' ? 'indisponível' : a.status}` : `" title="${texto(a.apelido)}`;
+    return `<div class="jogador${fora}"><div class="disco">${escudo(a.clube_id)}</div>${capitao}<button class="mini x" data-tirar="${texto(a.atleta_id)}" title="Tirar do time">✕</button><span class="nome">${texto(a.apelido)}</span><span class="valor">${moeda(a.preco_num)}</span></div>`;
+  };
+  const [laterais, zagueiros] = [titularesDe(2), titularesDe(3)];
+  const defesa = [...laterais.slice(0, 1), ...zagueiros, ...laterais.slice(1)];
+  const linha = (vagas) => (vagas.length ? `<div class="linha">${vagas.map(noCampo).join('')}</div>` : '');
+  const noBanco = ([posicaoId, chave]) => {
     if (posicaoId === 6 || !(estado.esquemas[e.esquema]?.[chave] > 0)) return '';
     const a = estado.porId.get(e.reservas.find((id) => estado.porId.get(id)?.posicao_id === posicaoId));
     const teto = tetoDoReserva(posicaoId);
-    if (!a) return `<div class="vaga vazia" data-filtrar="${posicaoId}"><span class="pos">${SIGLA[posicaoId]}</span>Escolher reserva${Number.isFinite(teto) ? ` de até ${moeda(teto)}` : ''}</div>`;
-    return `<div class="vaga"><span class="pos">${SIGLA[posicaoId]}</span>${escudo(a.clube_id)}<span class="nome">${texto(a.apelido)}</span><span class="preco${a.preco_num > teto + 0.004 ? ' negativo' : ''}" title="${a.preco_num > teto + 0.004 ? 'Mais caro que o titular mais barato da posição' : ''}">${moeda(a.preco_num)}</span><button class="mini${e.luxo === a.atleta_id ? ' capitao' : ''}" data-luxo="${texto(a.atleta_id)}" title="Reserva de luxo: entra no lugar do titular de menor pontuação da posição, se pontuar mais">L</button><button class="mini" data-tirar="${texto(a.atleta_id)}" title="Tirar do banco">✕</button></div>`;
-  }).join('')}</div>`;
+    if (!a) return `<div class="jogador vazio" data-filtrar="${posicaoId}" title="Escolher reserva${Number.isFinite(teto) ? ` de até ${moeda(teto)}` : ''}"><div class="disco">+</div><span class="nome">${SIGLA[posicaoId]}</span><span class="valor">${Number.isFinite(teto) ? `até ${moeda(teto)}` : ''}</span></div>`;
+    const caro = a.preco_num > teto + 0.004;
+    return `<div class="jogador" title="${texto(a.apelido)}${caro ? ': mais caro que o titular mais barato da posição' : ''}"><div class="disco">${escudo(a.clube_id)}</div><button class="mini c${e.luxo === a.atleta_id ? ' capitao' : ''}" data-luxo="${texto(a.atleta_id)}" title="Reserva de luxo: entra no lugar do titular de menor pontuação da posição, se pontuar mais">L</button><button class="mini x" data-tirar="${texto(a.atleta_id)}" title="Tirar do banco">✕</button><span class="nome">${texto(a.apelido)}</span><span class="valor${caro ? ' negativo' : ''}">${SIGLA[posicaoId]} · ${moeda(a.preco_num)}</span></div>`;
+  };
+  $('vagas').innerHTML = `<div class="campo">${linha(titularesDe(5))}${linha(titularesDe(4))}${linha(defesa)}${linha(titularesDe(1))}<div class="tecnico">${titularesDe(6).map(noCampo).join('')}</div></div>
+    <div class="grupo"><small>Banco de reservas (opcional, não custa patrimônio)</small><div class="banco">${POSICOES.map(noBanco).join('')}</div></div>`;
   const fechado = estado.mercado?.status !== 'aberto';
   $('salvar').disabled = fechado || !estado.time;
   if (fechado) avisar('Mercado fechado: a escalação volta a poder ser alterada quando a rodada fechar.');
@@ -409,7 +441,7 @@ async function carregar() {
   Object.assign(estado, { mercado, atletas: atletas.atletas, clubes: clubes.clubes, esquemas: esquemas.esquemas, times: times.times });
   estado.porId = new Map(estado.atletas.map((a) => [a.atleta_id, a]));
   $('filtro-clube').innerHTML = '<option value="">Todos os clubes</option>' + Object.values(estado.clubes).sort((a, b) => a.nome.localeCompare(b.nome)).map((c) => `<option value="${texto(c.id)}">${texto(c.nome)}</option>`).join('');
-  usarTime(estado.times.find((t) => t.time_id === localStorage.getItem('r10_time')) ?? estado.times[0] ?? null);
+  usarTime(estado.times.find((t) => t.time_id === (new URLSearchParams(location.search).get('time') ?? localStorage.getItem('r10_time'))) ?? estado.times[0] ?? null);
 }
 
 document.addEventListener('click', (evento) => {
