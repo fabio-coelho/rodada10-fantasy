@@ -72,6 +72,10 @@ const atletaDoMercado = (a: AtletaDoMercado) => ({
   // Pontuação a partir da qual o atleta valoriza na próxima rodada que jogar.
   minimo_para_valorizar: minimoParaValorizar({ pontosDoJogoAnterior: a.ultimaPontuacao, precoAntes: a.preco, jogosAntes: a.jogos }),
   inativo: a.inativo ?? false,
+  // Papel no último jogo do clube: 'titular', 'reserva' ou null (não relacionado).
+  ultimo_jogo: a.ultimoJogo ?? null,
+  // Entre os onze previstos pelo provedor para a rodada: true, false, ou null se o clube não tem previsão.
+  provavel: a.provavel ?? null,
   // Sem desfalque informado, quem não consta no elenco do clube aparece como indisponível.
   status: a.status?.tipo ?? (a.foraDoElenco ? 'indisponivel' : null),
   status_motivo: a.status?.motivo ?? (a.foraDoElenco ? 'Fora do elenco atual do clube' : null),

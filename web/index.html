@@ -45,8 +45,12 @@
   .aviso.erro { color: var(--alerta); }
   .filtros { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
   .filtros input, .filtros select { font: inherit; padding: 6px 8px; border: 1px solid var(--borda); border-radius: 8px; background: var(--cartao); }
-  .chips { display: flex; gap: 4px; }
+  .chips { display: flex; gap: 4px; flex-wrap: wrap; }
   .chips button { font: inherit; font-size: 13px; padding: 5px 10px; border: 1px solid var(--borda); background: var(--cartao); border-radius: 999px; cursor: pointer; }
+  .chips button .ico { margin-right: 4px; }
+  .ico { display: inline-block; width: 15px; height: 15px; vertical-align: -3px; }
+  td .ico { margin-right: 5px; }
+  .jogador .ico { position: absolute; top: 27px; right: 14px; width: 16px; height: 16px; background: #fff; border-radius: 50%; box-shadow: 0 1px 2px #0006; }
   .chips button.ativa { background: var(--marca); border-color: var(--marca); color: #fff; }
   table { width: 100%; border-collapse: collapse; }
   th, td { padding: 7px 8px; text-align: left; border-bottom: 1px solid var(--borda); white-space: nowrap; }
@@ -137,13 +141,7 @@
         <div class="chips" id="filtro-posicao"></div>
         <select id="filtro-clube"><option value="">Todos os clubes</option></select>
         <input id="filtro-nome" placeholder="Buscar atleta" size="14">
-        <select id="filtro-status" title="Situação do atleta para a rodada">
-          <option value="">Todas as situações</option>
-          <option value="ok">Sem desfalque</option>
-          <option value="lesionado">Lesionado</option>
-          <option value="suspenso">Suspenso</option>
-          <option value="indisponivel">Indisponível</option>
-        </select>
+        <div class="chips" id="filtro-status" title="Situação do atleta: pode marcar mais de uma"></div>
         <select id="ordem">
           <option value="media_num">Maior média</option>
           <option value="folga">Mais fácil de valorizar</option>
@@ -209,7 +207,7 @@ let dono = new URLSearchParams(location.search).get('dono') ?? localStorage.getI
 if (!dono) { dono = crypto.randomUUID(); localStorage.setItem('r10_dono', dono); }
 
 const estado = { mercado: null, atletas: [], porId: new Map(), clubes: {}, esquemas: {}, times: [], time: null,
-  edicao: { esquema: '4-4-2', titulares: [], reservas: [], luxo: null, capitao: null }, filtroPosicao: 0, aba: 'escalacao' };
+  edicao: { esquema: '4-4-2', titulares: [], reservas: [], luxo: null, capitao: null }, filtroPosicao: 0, filtroStatus: new Set(), aba: 'escalacao' };
 
 // Chave de acesso do teste: chega uma vez pelo endereço (?chave=...), fica guardada no navegador e sai do endereço.
 const chaveDoEndereco = new URLSearchParams(location.search).get('chave');
@@ -240,6 +238,30 @@ const explicar = (erro) => (erro.detalhes?.length ? erro.detalhes : [erro.messag
 const clube = (id) => estado.clubes[id] ?? { nome: `Clube ${id}`, abreviacao: id, escudo: '' };
 const escudo = (id) => (clube(id).escudo ? `<img class="escudo" src="${texto(clube(id).escudo)}" alt="" loading="lazy">` : '');
 // Etiqueta de lesionado ou suspenso, com o motivo e a volta prevista ao passar o mouse.
+// Situação do atleta para a rodada. Desfalque informado pelo provedor vem primeiro; sem ele,
+// vale o papel no último jogo do clube (o provedor não dá a escalação provável neste plano).
+const SITUACOES = {
+  titular: ['Titular', 'Provável titular: está nos onze previstos para a rodada (sem previsão, vale o último jogo do clube)', '<circle cx="8" cy="8" r="7" fill="#1a8f4e"/><path d="M4.6 8.3l2.3 2.3 4.5-4.9" fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>'],
+  reserva: ['Reserva', 'Reserva: foi relacionado no último jogo do clube, mas não está nos onze previstos', '<circle cx="8" cy="8" r="7" fill="#d99a1c"/><text x="8" y="11.4" text-anchor="middle" font-size="9" font-weight="700" fill="#fff" font-family="Arial,sans-serif">R</text>'],
+  lesionado: ['Lesionado', 'Lesionado', '<rect x="1" y="1" width="14" height="14" rx="3" fill="#fff" stroke="#c62f2f" stroke-width="1.4"/><path d="M8 4v8M4 8h8" stroke="#c62f2f" stroke-width="2.6"/>'],
+  suspenso: ['Suspenso', 'Suspenso', '<rect x="4" y="1.5" width="8.5" height="13" rx="1.5" fill="#d32626" transform="rotate(8 8 8)"/>'],
+  indisponivel: ['Indisponível', 'Indisponível', '<circle cx="8" cy="8" r="6.2" fill="#fff" stroke="#777" stroke-width="1.6"/><path d="M3.7 12.3l8.6-8.6" stroke="#777" stroke-width="1.6"/>'],
+  fora: ['Não relacionado', 'Não foi relacionado no último jogo do clube', '<circle cx="8" cy="8" r="6.2" fill="#fff" stroke="#aaa" stroke-width="1.4" stroke-dasharray="2.2 2"/>'],
+};
+// Técnico em atividade conta como titular: ele não entra em escalação de partida.
+// Titular: entre os onze previstos pelo provedor para a rodada; sem previsão para o clube, quem
+// foi titular no último jogo. Reserva: relacionado no último jogo, mas fora dos onze previstos.
+const situacaoDoAtleta = (a) => a.status
+  ?? (a.posicao_id === 6 ? (a.inativo ? 'fora' : 'titular')
+    : a.provavel === true ? 'titular'
+    : a.provavel === false ? (a.ultimo_jogo ? 'reserva' : 'fora')
+    : a.ultimo_jogo ?? 'fora');
+const icone = (chave, dica) => `<svg class="ico" viewBox="0 0 16 16" role="img" aria-label="${texto(dica ?? SITUACOES[chave][1])}"><title>${texto(dica ?? SITUACOES[chave][1])}</title>${SITUACOES[chave][2]}</svg>`;
+const iconeDoAtleta = (a) => {
+  const chave = situacaoDoAtleta(a);
+  const volta = a.status_ate ? ` · volta prevista: ${a.status_ate.split('-').reverse().join('/')}` : '';
+  return icone(chave, a.status ? `${SITUACOES[chave][0]}: ${a.status_motivo ?? ''}${volta}` : undefined);
+};
 const desfalque = (a) => a.status ? ` <span class="etiqueta" style="background:#fbe4e2;color:var(--alerta)" title="${texto(a.status_motivo ?? '')}${a.status_ate ? ` · volta prevista: ${a.status_ate.split('-').reverse().join('/')}` : ''}">${a.status === 'indisponivel' ? 'indisponível' : a.status}</span>` : '';
 const custo = () => estado.edicao.titulares.reduce((soma, id) => soma + (estado.porId.get(id)?.preco_num ?? 0), 0);
 const vagasLivres = (posicaoId) => {
@@ -286,7 +308,7 @@ function desenharTime() {
     const eCapitao = e.capitao === a.atleta_id;
     const dica = posicaoId === 6 ? '' : eCapitao ? ' (capitão)' : ' · clique para tornar capitão';
     const fora = a.status ? ` desfalque${eCapitao ? ' escolhido' : ''}" title="${texto(a.apelido)}: ${a.status === 'indisponivel' ? 'indisponível' : a.status}${dica}` : `${eCapitao ? ' escolhido' : ''}" title="${texto(a.apelido)}${dica}`;
-    return `<div class="jogador${fora}"><div class="disco"${posicaoId === 6 ? '' : ` data-capitao="${texto(a.atleta_id)}"`}>${escudo(a.clube_id)}</div>${eCapitao ? '<span class="faixa">C</span>' : ''}<button class="mini x" data-tirar="${texto(a.atleta_id)}" title="Tirar do time">✕</button><span class="nome">${texto(a.apelido)}</span><span class="valor">${moeda(a.preco_num)}</span></div>`;
+    return `<div class="jogador${fora}"><div class="disco"${posicaoId === 6 ? '' : ` data-capitao="${texto(a.atleta_id)}"`}>${escudo(a.clube_id)}</div>${a.status ? iconeDoAtleta(a) : ''}${eCapitao ? '<span class="faixa">C</span>' : ''}<button class="mini x" data-tirar="${texto(a.atleta_id)}" title="Tirar do time">✕</button><span class="nome">${texto(a.apelido)}</span><span class="valor">${moeda(a.preco_num)}</span></div>`;
   };
   const [laterais, zagueiros] = [titularesDe(2), titularesDe(3)];
   const defesa = [...laterais.slice(0, 1), ...zagueiros, ...laterais.slice(1)];
@@ -313,7 +335,7 @@ function desenharTime() {
 const MARCAS_DO_CAMPO = ['meio', 'circulo', 'area cima', 'pequena cima', 'area baixo', 'pequena baixo'].map((m) => `<i class="marca ${m}"></i>`).join('');
 
 function desenharMercado() {
-  const situacao = $('filtro-status').value;
+  const situacoes = estado.filtroStatus;
   const nome = $('filtro-nome').value.trim().toLowerCase();
   const clubeId = $('filtro-clube').value;
   const ordem = $('ordem').value;
@@ -328,11 +350,11 @@ function desenharMercado() {
   const filtrosAtivos = [
     estado.filtroPosicao ? `posição ${SIGLA[estado.filtroPosicao]}` : '',
     clubeId ? `clube ${clube(clubeId).nome}` : '',
-    situacao ? `situação "${$('filtro-status').selectedOptions[0].textContent}"` : '',
+    situacoes.size ? `situação ${[...situacoes].map((s) => SITUACOES[s][0]).join(' ou ')}` : '',
     nome ? `busca "${texto(nome)}"` : '',
   ].filter(Boolean);
   const dosFiltros = estado.atletas
-    .filter((a) => (!estado.filtroPosicao || a.posicao_id === estado.filtroPosicao) && (!clubeId || a.clube_id === clubeId) && (!nome || a.apelido.toLowerCase().includes(nome)) && (!situacao || (situacao === 'ok' ? !a.status : a.status === situacao)));
+    .filter((a) => (!estado.filtroPosicao || a.posicao_id === estado.filtroPosicao) && (!clubeId || a.clube_id === clubeId) && (!nome || a.apelido.toLowerCase().includes(nome)) && (!situacoes.size || situacoes.has(situacaoDoAtleta(a))));
   const cabem = soQuemCabe ? dosFiltros.filter((a) => !motivoDe(a)) : dosFiltros;
   // Quem o "Só quem cabe" escondeu: avisa, para ninguém achar que o atleta não existe.
   const ocultos = dosFiltros.length - cabem.length;
@@ -344,8 +366,9 @@ function desenharMercado() {
     const motivo = motivoDe(a);
     const variacao = a.variacao_num ? `<span class="${a.variacao_num > 0 ? 'alta' : 'baixa'}">${a.variacao_num > 0 ? '+' : ''}${moeda(a.variacao_num)}</span>` : '–';
     const botao = motivo ? `<span class="etiqueta">${motivo}</span>` : titular ? `<button class="mini" data-escalar="${texto(a.atleta_id)}">Escalar</button>` : `<button class="mini" data-reservar="${texto(a.atleta_id)}">Banco</button>`;
-    return `<tr class="${a.inativo ? 'fora' : ''}"><td><span class="pos">${SIGLA[a.posicao_id]}</span>${texto(a.apelido)}${desfalque(a)}</td><td>${escudo(a.clube_id)}${texto(clube(a.clube_id).abreviacao)}</td><td class="n">${moeda(a.preco_num)}</td><td class="n">${variacao}</td><td class="n">${moeda(a.media_num)}</td><td class="n">${moeda(a.pontos_num)}</td><td class="n">${moeda(a.minimo_para_valorizar)}</td><td class="n">${a.jogos_num}</td><td>${botao}</td></tr>`;
+    return `<tr class="${a.inativo ? 'fora' : ''}"><td><span class="pos">${SIGLA[a.posicao_id]}</span>${iconeDoAtleta(a)}${texto(a.apelido)}</td><td>${escudo(a.clube_id)}${texto(clube(a.clube_id).abreviacao)}</td><td class="n">${moeda(a.preco_num)}</td><td class="n">${variacao}</td><td class="n">${moeda(a.media_num)}</td><td class="n">${moeda(a.pontos_num)}</td><td class="n">${moeda(a.minimo_para_valorizar)}</td><td class="n">${a.jogos_num}</td><td>${botao}</td></tr>`;
   }).join('') + (ocultos ? `<tr><td colspan="9" class="aviso" style="white-space:normal">${lista.length ? '' : 'Nenhum atleta cabe no time com esses filtros. '}${ocultos} ${ocultos === 1 ? 'atleta oculto' : 'atletas ocultos'} por não caber no time agora (posição já preenchida, sem saldo ou já escalado). <button class="mini" data-mostrar-todos="1">Mostrar todos</button></td></tr>` : lista.length ? '' : `<tr><td colspan="9" class="aviso" style="white-space:normal">Nenhum atleta com estes filtros: ${filtrosAtivos.join(', ') || 'nenhum'}. <button class="mini" data-limpar-filtros="1">Limpar filtros</button></td></tr>`);
+  $('filtro-status').innerHTML = Object.entries(SITUACOES).map(([chave, [rotulo, dica]]) => `<button data-status="${chave}" title="${texto(dica)}" class="${situacoes.has(chave) ? 'ativa' : ''}">${icone(chave)}${rotulo}</button>`).join('');
   $('filtro-posicao').innerHTML = [[0, 'Todos'], ...POSICOES.map(([id]) => [id, SIGLA[id]])].map(([id, rotulo]) => `<button data-posicao="${id}" class="${estado.filtroPosicao === id ? 'ativa' : ''}">${rotulo}</button>`).join('');
 }
 
@@ -505,10 +528,17 @@ document.addEventListener('click', (evento) => {
     return abrirAba(d.ir);
   }
   if (d.rodada) { estado.rodadaVista = Number(d.rodada); return desenharParciais(); }
+  const chip = evento.target.closest?.('[data-status]');
+  if (chip) {
+    const s = estado.filtroStatus;
+    if (!s.delete(chip.dataset.status)) s.add(chip.dataset.status);
+    return desenharMercado();
+  }
   if (d.posicao !== undefined) { estado.filtroPosicao = Number(d.posicao); return desenharMercado(); }
   if (d.limparFiltros) {
     estado.filtroPosicao = 0;
-    for (const id of ['filtro-clube', 'filtro-status', 'filtro-nome']) $(id).value = '';
+    estado.filtroStatus.clear();
+    for (const id of ['filtro-clube', 'filtro-nome']) $(id).value = '';
     return desenharMercado();
   }
   if (d.mostrarTodos) { $('so-quem-cabe').checked = false; return desenharMercado(); }
@@ -540,7 +570,7 @@ $('esquema').addEventListener('change', (evento) => {
   if (!e.reservas.includes(e.luxo)) e.luxo = null;
   redesenhar();
 });
-for (const id of ['filtro-nome', 'filtro-clube', 'filtro-status', 'ordem', 'so-quem-cabe']) $(id).addEventListener('input', desenharMercado);
+for (const id of ['filtro-nome', 'filtro-clube', 'ordem', 'so-quem-cabe']) $(id).addEventListener('input', desenharMercado);
 $('salvar').addEventListener('click', salvar);
 $('novo-time').addEventListener('click', () => criarTime().catch((erro) => alert(explicar(erro))));
 $('editar-time').addEventListener('click', () => editarTime().catch((erro) => alert(explicar(erro))));

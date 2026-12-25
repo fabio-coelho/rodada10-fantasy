@@ -12,6 +12,7 @@ import type {
   PontuacoesDaRodada,
   StatusDoAtleta,
   Time,
+  PapelNoJogo,
 } from '../armazenamento/armazenamento.ts';
 import { PATRIMONIO_INICIAL, validarEscalacao, type Escalacao } from '../regras/escalacao.ts';
 import { pontuarTime, type DesempenhoNaRodada, type PontuacaoDoTime } from '../regras/time.ts';
@@ -241,6 +242,46 @@ export class Jogo {
     else if (mudancas.etiqueta !== undefined) time.etiqueta = mudancas.etiqueta;
     await this.#arm.salvarTime(time);
     return time;
+  }
+
+  /**
+   * Registra o papel de cada jogador no último jogo do clube (clube -> jogador -> papel).
+   * Jogador de um clube informado que não aparece fica sem papel: não foi relacionado.
+   * Clubes não informados não mudam. Devolve quantos atletas mudaram.
+   */
+  async definirUltimoJogo(porClube: ReadonlyMap<string, ReadonlyMap<string, PapelNoJogo>>): Promise<number> {
+    if (porClube.size === 0) return 0;
+    const mudaram: AtletaDoMercado[] = [];
+    for (const atleta of await this.atletas()) {
+      const doClube = porClube.get(atleta.clubeId);
+      if (!doClube || atleta.posicao === 'tec') continue;
+      const papel = doClube.get(atleta.id);
+      if (atleta.ultimoJogo === papel) continue;
+      if (papel) atleta.ultimoJogo = papel;
+      else delete atleta.ultimoJogo;
+      mudaram.push(atleta);
+    }
+    await this.#arm.salvarAtletas(mudaram);
+    return mudaram.length;
+  }
+
+  /**
+   * Registra os onze previstos de cada clube para a rodada do mercado (clube -> jogadores).
+   * Nos clubes informados, cada jogador fica como provável ou não; nos demais, sem previsão.
+   */
+  async definirProvaveis(porClube: ReadonlyMap<string, ReadonlySet<string>>): Promise<number> {
+    const mudaram: AtletaDoMercado[] = [];
+    for (const atleta of await this.atletas()) {
+      if (atleta.posicao === 'tec') continue;
+      const onze = porClube.get(atleta.clubeId);
+      const novo = onze ? onze.has(atleta.id) : undefined;
+      if (atleta.provavel === novo) continue;
+      if (novo === undefined) delete atleta.provavel;
+      else atleta.provavel = novo;
+      mudaram.push(atleta);
+    }
+    await this.#arm.salvarAtletas(mudaram);
+    return mudaram.length;
   }
 
   /**

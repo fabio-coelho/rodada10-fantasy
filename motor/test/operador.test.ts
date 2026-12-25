@@ -76,6 +76,19 @@ test('operador: fecha o mercado, grava parciais e fecha a rodada, guardando tudo
       [lesionado.id, { tipo: 'lesionado', motivo: 'Lesão no joelho', ate: '2027-02-01' }],
     ]);
 
+    // Com a escalação da partida divulgada, cada jogador fica marcado como titular ou reserva; técnico não.
+    const papeis: Record<string, number> = {};
+    for (const a of await jogo.atletas()) papeis[a.ultimoJogo ?? 'nenhum'] = (papeis[a.ultimoJogo ?? 'nenhum'] ?? 0) + 1;
+    // Dos 22 titulares, ficam de fora o que ainda não está no mercado e o que está nele por outro clube, se forem titulares.
+    assert.ok(papeis.titular >= 20 && papeis.titular <= 22);
+    assert.ok(papeis.reserva >= 14);
+    assert.equal((await jogo.atletas()).some((a) => a.posicao === 'tec' && a.ultimoJogo), false);
+
+    // Com a escalação já divulgada, os onze de cada clube ficam também como prováveis da rodada.
+    const provaveis = (await jogo.atletas()).filter((a) => a.provavel).length;
+    assert.ok(provaveis >= 20 && provaveis <= 22);
+    assert.equal((await jogo.atletas()).filter((a) => a.provavel === false).length > 10, true);
+
     // O mercado fecha um minuto antes do início da primeira partida.
     const noInicio = await darPasso(inicio - 60_000);
     assert.equal(noInicio.acao, 'parciais');
@@ -135,9 +148,12 @@ test('operador: fecha o mercado, grava parciais e fecha a rodada, guardando tudo
       { codigo: 'atleta_inativo' },
     );
 
+    // Rodada seguinte sem partidas no provedor: ninguém tem previsão, e o papel do último jogo continua.
     // Rodada seguinte sem partidas no provedor: nada muda.
     assert.equal((await darPasso(inicio + 15 * HORA)).acao, 'sem_partidas');
     assert.equal((await jogo.mercado()).rodada, 6);
+    assert.equal((await jogo.atletas()).some((a) => a.provavel !== undefined), false);
+    assert.ok((await jogo.atletas()).filter((a) => a.ultimoJogo === 'titular').length >= 20);
   } finally {
     await rm(pasta, { recursive: true, force: true });
   }

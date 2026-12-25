@@ -24,11 +24,20 @@ export interface AtletaDoMercado {
   rodadaAplicada: number;
   /** Fora do jogo (por exemplo, técnico que deixou o clube): aparece no mercado, mas não pode ser escalado. */
   inativo?: boolean;
+  /** Papel no último jogo do clube: titular ou reserva. Ausente se não foi relacionado (ou se o clube ainda não jogou). */
+  ultimoJogo?: PapelNoJogo;
+  /**
+   * Está entre os onze que o provedor prevê (ou já confirmou) para a partida do clube na rodada
+   * do mercado. Falso: o clube tem previsão e ele não está nela. Ausente: o clube não tem previsão.
+   */
+  provavel?: boolean;
   /** Não consta no elenco atual do clube no provedor (saiu, ou é da base). É só aviso: não impede a escalação. */
   foraDoElenco?: boolean;
   /** Desfalque informado pelo provedor para a rodada do mercado. É só informação: não impede a escalação. */
   status?: StatusDoAtleta;
 }
+
+export type PapelNoJogo = 'titular' | 'reserva';
 
 export interface StatusDoAtleta {
   /** "indisponivel" cobre os demais casos, como jogador sem condição de jogo. */

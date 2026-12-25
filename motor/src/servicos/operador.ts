@@ -1,4 +1,4 @@
-import { desfalquesDasPartidas, pontuarPartidas, type PartidaPontuada } from '../ingestao/rodada.ts';
+import { desfalquesDasPartidas, papeisDasPartidas, pontuarPartidas, provaveisDasPartidas, type PartidaPontuada } from '../ingestao/rodada.ts';
 import { precoDeEntrada } from '../regras/preco-inicial.ts';
 import type { Posicao } from '../regras/tipos.ts';
 import type { Jogo } from './jogo.ts';
@@ -90,6 +90,14 @@ export async function passo(opcoes: {
   await jogo.registrarClubes([...clubes.values()]);
   // Lesionados e suspensos da rodada, para o usuário ver no mercado antes de escalar.
   await jogo.definirStatus(desfalquesDasPartidas(brutas));
+  // Titular ou reserva no último jogo do clube. Vale a escalação desta rodada assim que é
+  // divulgada; enquanto ninguém tem papel (mercado recém-aberto), busca os da rodada anterior.
+  if (mercado.rodada > 1 && !(await jogo.atletas()).some((a) => a.ultimoJogo)) {
+    await jogo.definirUltimoJogo(papeisDasPartidas(await fonte.partidasDaRodada(mercado.rodada - 1)));
+  }
+  await jogo.definirUltimoJogo(papeisDasPartidas(brutas));
+  // Os onze que o provedor prevê para cada clube nesta rodada (ou já confirmou).
+  await jogo.definirProvaveis(provaveisDasPartidas(brutas));
   const guardarPartidas = (pontuadas: readonly PartidaPontuada[]) =>
     jogo.registrarPartidas(mercado.rodada, [
       ...pontuadas.map((p) => ({

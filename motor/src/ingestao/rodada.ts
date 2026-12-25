@@ -1,5 +1,5 @@
 import { traduzirMotivo } from './motivos.ts';
-import type { StatusDoAtleta } from '../armazenamento/armazenamento.ts';
+import type { PapelNoJogo, StatusDoAtleta } from '../armazenamento/armazenamento.ts';
 import type { ClienteSportmonks } from '../provedores/sportmonks-cliente.ts';
 import { converterPartida } from '../provedores/sportmonks.ts';
 import type { AtletaNaRodada, PartidaDaRodada } from '../provedores/provedor.ts';
@@ -53,6 +53,55 @@ function posicaoDoCadastro(posicao: string | undefined, detalhada: string | unde
   if (posicao === 'Attacker') return 'ata';
   if (posicao === 'Defender') return /(Left|Right)\s*(Wing\s*)?Back/i.test(detalhada ?? '') ? 'lat' : 'zag';
   return 'mei';
+}
+
+/** Tipos de escalado na Sportmonks: quem começa jogando e quem fica no banco. */
+const TIPO_DE_ESCALADO: Record<number, PapelNoJogo> = { 11: 'titular', 12: 'reserva' };
+
+/**
+ * Quem foi titular e quem ficou no banco em cada clube, nas partidas dadas que
+ * já têm escalação divulgada. Clube sem escalação (partida ainda longe, ou
+ * adiada) não aparece, para o papel do jogo anterior continuar valendo.
+ */
+export function papeisDasPartidas(partidas: readonly any[]): Map<string, Map<string, PapelNoJogo>> {
+  const porClube = new Map<string, Map<string, PapelNoJogo>>();
+  for (const partida of partidas) {
+    if (ESTADOS_SEM_EFEITO.has(String(partida.state?.state ?? ''))) continue;
+    for (const escalado of partida.lineups ?? []) {
+      const papel = TIPO_DE_ESCALADO[escalado.type_id];
+      if (!papel) continue;
+      const clubeId = String(escalado.team_id);
+      if (!porClube.has(clubeId)) porClube.set(clubeId, new Map());
+      porClube.get(clubeId)!.set(String(escalado.player_id), papel);
+    }
+  }
+  // Só vale a escalação de verdade, com onze titulares e banco. Antes da partida o provedor
+  // lista onze previstos, sem banco: isso é previsão (ver provaveisDasPartidas), não papel.
+  for (const [clubeId, papeis] of porClube) {
+    const titulares = [...papeis.values()].filter((p) => p === 'titular').length;
+    if (titulares < 11 || titulares === papeis.size) porClube.delete(clubeId);
+  }
+  return porClube;
+}
+
+/**
+ * Os onze de cada clube nas partidas dadas: a previsão do provedor antes do
+ * jogo e, depois de divulgada, a escalação confirmada. Clube sem onze nomes
+ * listados fica de fora.
+ */
+export function provaveisDasPartidas(partidas: readonly any[]): Map<string, Set<string>> {
+  const porClube = new Map<string, Set<string>>();
+  for (const partida of partidas) {
+    if (ESTADOS_SEM_EFEITO.has(String(partida.state?.state ?? ''))) continue;
+    for (const escalado of partida.lineups ?? []) {
+      if (TIPO_DE_ESCALADO[escalado.type_id] !== 'titular') continue;
+      const clubeId = String(escalado.team_id);
+      if (!porClube.has(clubeId)) porClube.set(clubeId, new Set());
+      porClube.get(clubeId)!.add(String(escalado.player_id));
+    }
+  }
+  for (const [clubeId, onze] of porClube) if (onze.size < 11) porClube.delete(clubeId);
+  return porClube;
 }
 
 /**
