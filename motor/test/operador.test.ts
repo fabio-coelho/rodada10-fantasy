@@ -52,7 +52,7 @@ test('operador: fecha o mercado, grava parciais e fecha a rodada, guardando tudo
       return resultado;
     };
 
-    const antes = await darPasso(inicio - 60_000);
+    const antes = await darPasso(inicio - 61_000);
     assert.equal(antes.acao, 'aguardando');
     assert.equal((await jogo.mercado()).status, 'aberto');
     // A tabela da rodada e os clubes já ficam guardados antes do primeiro jogo.
@@ -60,7 +60,8 @@ test('operador: fecha o mercado, grava parciais e fecha a rodada, guardando tudo
     assert.deepEqual((await jogo.clubes()).map((c) => c.nome).sort(), ['Arsenal', 'Manchester United']);
     assert.equal(await armazenamento.gravar(), false); // nada mudou desde a última gravação
 
-    const noInicio = await darPasso(inicio + 60_000);
+    // O mercado fecha um minuto antes do início da primeira partida.
+    const noInicio = await darPasso(inicio - 60_000);
     assert.equal(noInicio.acao, 'parciais');
     assert.equal(noInicio.fechouMercado, true);
     assert.equal((await jogo.mercado()).status, 'fechado');

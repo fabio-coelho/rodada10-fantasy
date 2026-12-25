@@ -212,7 +212,15 @@ async function rotear(jogo: Jogo, metodo: string, url: URL, req: IncomingMessage
       if (!Number.isInteger(rodada) || rodada < 1) throw new ErroHttp(400, 'campo_invalido: rodada');
       await jogo.time(partes[1]);
       const p = await jogo.pontuacaoDoTime(partes[1], rodada);
-      return [200, { time_id: partes[1], rodada, ...p }];
+      const congelada = await jogo.escalacaoDaRodada(partes[1], rodada);
+      const escalacao = {
+        esquema: congelada.esquema,
+        titulares: congelada.titulares.map((a) => a.id),
+        capitao_id: congelada.capitaoId,
+        reservas: (congelada.reservas ?? []).map((a) => a.id),
+        reserva_de_luxo_id: congelada.reservaDeLuxoId ?? null,
+      };
+      return [200, { time_id: partes[1], rodada, escalacao, ...p }];
     }
     default:
       throw new ErroHttp(404, 'rota_inexistente');

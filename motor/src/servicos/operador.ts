@@ -32,6 +32,8 @@ export interface ResultadoDoPasso {
 }
 
 const DURACAO_DA_PARTIDA_MS = 2 * 60 * 60 * 1000;
+/** O mercado fecha um minuto antes do início da primeira partida. */
+const ANTECEDENCIA_DO_FECHAMENTO_MS = 60 * 1000;
 /**
  * Uma rodada cabe em poucos dias. Partida marcada para mais de 5 dias depois da
  * primeira foi remarcada: não conta para a rodada nem segura o fechamento.
@@ -45,7 +47,7 @@ const inicioDe = (partida: any): number =>
  * Um passo do ciclo da rodada. Olha o estado do jogo e o do provedor e faz o
  * que estiver na hora de fazer, uma coisa de cada vez:
  *
- *   mercado aberto e a primeira partida começou  -> fecha o mercado
+ *   mercado aberto, a 1 minuto da primeira partida -> fecha o mercado
  *   mercado fechado                              -> atualiza as pontuações
  *   todas encerradas e passado o prazo de espera -> fecha a rodada
  *
@@ -109,7 +111,7 @@ export async function passo(opcoes: {
 
   let fechouMercado = false;
   if (mercado.status === 'aberto') {
-    if (agora < primeiraPartida.getTime()) {
+    if (agora < primeiraPartida.getTime() - ANTECEDENCIA_DO_FECHAMENTO_MS) {
       await guardarPartidas(pontuarPartidas(brutas).partidas);
       return { ...base, acao: 'aguardando', primeiraPartida, fechamentoApos };
     }

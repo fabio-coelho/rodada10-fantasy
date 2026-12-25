@@ -74,6 +74,7 @@ test('API: uma rodada inteira pelo HTTP', async () => {
   assert.deepEqual([rankingParcial.json.definitiva, rankingParcial.json.times[0].pontos_rodada, rankingParcial.json.times[0].pontos_total], [false, 25, 25]);
   const parcial = await chamar('GET', `/times/${id}/rodadas/1`);
   assert.equal(parcial.json.total, 11 * 2 + 3); // 11 a 2 pontos e o capitão a 3
+  assert.deepEqual(parcial.json.escalacao, { esquema: '4-4-2', titulares: IDS, capitao_id: 'a10', reservas: [], reserva_de_luxo_id: null });
   assert.equal(parcial.json.definitiva, false);
   const pontuados = await chamar('GET', '/atletas/pontuados');
   assert.deepEqual(pontuados.json.atletas.a1, { pontuacao: 2, entrou_em_campo: true, scout: { DS: 1 } });

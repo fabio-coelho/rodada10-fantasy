@@ -293,6 +293,13 @@ export class Jogo {
     return this.#arm.pontuacoes(this.competicao, rodada);
   }
 
+  /** A escalação com que o time entrou na rodada, congelada no fechamento do mercado. */
+  async escalacaoDaRodada(timeId: string, rodada: number): Promise<EscalacaoDaRodada['escalacao']> {
+    const congelada = await this.#arm.escalacaoDaRodada(this.competicao, rodada, timeId);
+    if (!congelada) throw new ErroDeJogo('sem_escalacao_na_rodada');
+    return congelada.escalacao;
+  }
+
   /** Pontuação do time numa rodada: parcial enquanto a rodada corre, definitiva depois de fechada. */
   async pontuacaoDoTime(timeId: string, rodada: number): Promise<PontuacaoDoTime & { definitiva: boolean }> {
     const congelada = await this.#arm.escalacaoDaRodada(this.competicao, rodada, timeId);
