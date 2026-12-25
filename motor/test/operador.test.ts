@@ -20,7 +20,11 @@ test('operador: fecha o mercado, grava parciais e fecha a rodada, guardando tudo
   const inicio = encerrada.starting_at_timestamp * 1000;
   const emAndamento = { ...encerrada, state: { short_name: '2nd', state: 'INPLAY_2ND_HALF' } };
   let partida = emAndamento;
-  const fonte = { partidasDaRodada: async (numero: number) => (numero === 5 ? [partida] : []) };
+  // Junto vêm uma partida adiada (com os mesmos atletas, que não podem pontuar por ela)
+  // e uma remarcada para dez dias depois: nenhuma das duas segura a rodada.
+  const adiada = { ...encerrada, id: 1, name: 'Adiada', state: { state: 'POSTPONED' } };
+  const remarcada = { ...encerrada, id: 2, name: 'Remarcada', state: { state: 'NS' }, starting_at_timestamp: encerrada.starting_at_timestamp + 10 * 86_400 };
+  const fonte = { partidasDaRodada: async (numero: number) => (numero === 5 ? [adiada, partida, remarcada] : []) };
 
   const pasta = await mkdtemp(path.join(tmpdir(), 'operador-'));
   const arquivo = path.join(pasta, 'estado.json');
@@ -29,7 +33,9 @@ test('operador: fecha o mercado, grava parciais e fecha a rodada, guardando tudo
     let armazenamento = await ArmazenamentoEmArquivo.abrir(arquivo);
     let jogo = new Jogo(armazenamento, 'teste:1');
     const daPartida = pontuarPartidas([encerrada]).atletas;
-    await jogo.abrirTemporada(daPartida.map((a) => ({ id: a.id, nome: a.apelido, clubeId: a.clubeId, posicao: a.posicao, preco: 5 })), 5);
+    // Um jogador que entrou em campo fica fora do mercado, como uma contratação recente.
+    const estreante = daPartida.filter((a) => a.entrouEmCampo && a.posicao !== 'tec').sort((a, b) => a.pontuacao - b.pontuacao)[0];
+    await jogo.abrirTemporada(daPartida.filter((a) => a !== estreante).map((a) => ({ id: a.id, nome: a.apelido, clubeId: a.clubeId, posicao: a.posicao, preco: 5 })), 5);
     const time = await jogo.criarTime('teste', 'Time');
     const pontosDe = new Map(daPartida.map((a) => [a.id, a.entrouEmCampo ? a.pontuacao : -99]));
     await jogo.salvarEscalacao(time.id, montarTime(await jogo.atletas(), '3-4-3', 100, (a) => pontosDe.get(a.id)!, 0));
@@ -61,7 +67,8 @@ test('operador: fecha o mercado, grava parciais e fecha a rodada, guardando tudo
     const noPrazo = await darPasso(inicio + 13 * HORA);
     assert.equal(noPrazo.acao, 'parciais');
     assert.equal(noPrazo.fechouMercado, false);
-    assert.equal(noPrazo.partidas[0].encerrada, true);
+    assert.deepEqual(noPrazo.partidas.map((p) => [p.encerrada, p.semEfeito]), [[false, true], [true, false]]);
+    assert.deepEqual(noPrazo.partidasForaDaJanela, ['Remarcada']);
 
     const depois = await darPasso(inicio + 14 * HORA + 60_000);
     assert.equal(depois.acao, 'rodada_fechada');
@@ -70,6 +77,12 @@ test('operador: fecha o mercado, grava parciais e fecha a rodada, guardando tudo
     assert.equal(final.definitiva, true);
     assert.equal(final.total, parcial.total);
     assert.notEqual((await jogo.time(time.id)).patrimonio, 100);
+
+    // O estreante entra no mercado da rodada seguinte, com um jogo e preço de entrada.
+    assert.equal(depois.atletasIncluidos, 1);
+    const novo = (await jogo.atletas()).find((a) => a.id === estreante.id)!;
+    assert.deepEqual([novo.jogos, novo.ultimaPontuacao, novo.rodadaAplicada], [1, estreante.pontuacao, 5]);
+    assert.ok(novo.preco >= 1);
 
     // Rodada seguinte sem partidas no provedor: nada muda.
     assert.equal((await darPasso(inicio + 15 * HORA)).acao, 'sem_partidas');

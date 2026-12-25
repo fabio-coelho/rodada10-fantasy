@@ -12,6 +12,13 @@ export const INCLUDES_DA_PARTIDA =
 /** Estados em que o resultado da partida não muda mais. */
 const ESTADOS_ENCERRADOS = new Set(['FT', 'AET', 'FT_PEN']);
 
+/**
+ * Estados em que a partida não vai acontecer nesta rodada: ninguém dela pontua
+ * e ela não segura o fechamento. Partida suspensa, interrompida ou abandonada
+ * fica de fora de propósito: nesses casos a rodada espera uma decisão.
+ */
+const ESTADOS_SEM_EFEITO = new Set(['POSTPONED', 'CANCELLED', 'DELETED', 'WO', 'AWARDED']);
+
 export interface AtletaCadastrado {
   id: string;
   nome: string;
@@ -28,12 +35,14 @@ export interface PartidaPontuada extends PartidaDaRodada {
   inicio: string;
   estado: string;
   encerrada: boolean;
+  /** Adiada, cancelada ou decidida fora de campo: não conta para a rodada. */
+  semEfeito: boolean;
 }
 
 export interface RodadaPontuada {
   partidas: PartidaPontuada[];
   atletas: AtletaPontuado[];
-  /** Verdadeiro quando todas as partidas estão encerradas. */
+  /** Verdadeiro quando todas as partidas estão encerradas ou sem efeito. */
   completa: boolean;
 }
 
@@ -87,16 +96,20 @@ export function pontuarPartidas(partidas: readonly any[], cadastro: readonly Atl
   const vistos = new Set<string>();
 
   for (const bruta of partidas) {
-    const { partida, atletas } = converterPartida(bruta, posicoes);
-    const estado = String(bruta.state?.short_name ?? bruta.state?.state ?? '');
+    const convertida = converterPartida(bruta, posicoes);
+    const { partida } = convertida;
+    const estado = String(bruta.state?.state ?? bruta.state?.short_name ?? '');
     const encerrada = ESTADOS_ENCERRADOS.has(estado);
-    if (!encerrada) resultado.completa = false;
+    const semEfeito = ESTADOS_SEM_EFEITO.has(estado);
+    if (!encerrada && !semEfeito) resultado.completa = false;
+    const atletas = semEfeito ? [] : convertida.atletas;
     resultado.partidas.push({
       ...partida,
       nome: String(bruta.name ?? ''),
       inicio: String(bruta.starting_at ?? ''),
       estado,
       encerrada,
+      semEfeito,
     });
 
     const pontosPorClube = new Map<string, number[]>();

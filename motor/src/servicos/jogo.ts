@@ -65,27 +65,40 @@ export class Jogo {
 
   /** Cria o mercado com os preços iniciais e abre para a rodada informada. */
   async abrirTemporada(atletas: readonly AtletaInicial[], rodada: number): Promise<void> {
-    await this.#arm.salvarAtletas(
-      atletas.map((a) => {
-        const jogos = a.jogos ?? 0;
-        const media = a.media ?? 0;
-        return {
-          competicao: this.competicao,
-          id: a.id,
-          nome: a.nome,
-          clubeId: a.clubeId,
-          posicao: a.posicao,
-          preco: a.preco,
-          variacao: 0,
-          jogos,
-          somaDePontos: arredondar(media * jogos),
-          media,
-          ultimaPontuacao: a.ultimaPontuacao ?? 0,
-          rodadaAplicada: rodada - 1,
-        };
-      }),
-    );
+    await this.#arm.salvarAtletas(atletas.map((a) => this.#novoAtleta(a, rodada)));
     await this.#arm.salvarMercado({ competicao: this.competicao, rodada, status: 'aberto' });
+  }
+
+  /**
+   * Põe no mercado atletas que ainda não estão nele (contratações, técnico
+   * novo). Só com o mercado aberto; quem já está no mercado não é alterado.
+   */
+  async incluirAtletas(atletas: readonly AtletaInicial[]): Promise<number> {
+    const mercado = await this.mercado();
+    if (mercado.status !== 'aberto') throw new ErroDeJogo('mercado_fechado');
+    const existentes = new Set((await this.#arm.atletasPorId(this.competicao, atletas.map((a) => a.id))).map((a) => a.id));
+    const novos = atletas.filter((a) => !existentes.has(a.id));
+    await this.#arm.salvarAtletas(novos.map((a) => this.#novoAtleta(a, mercado.rodada)));
+    return novos.length;
+  }
+
+  #novoAtleta(a: AtletaInicial, rodada: number): AtletaDoMercado {
+    const jogos = a.jogos ?? 0;
+    const media = a.media ?? 0;
+    return {
+      competicao: this.competicao,
+      id: a.id,
+      nome: a.nome,
+      clubeId: a.clubeId,
+      posicao: a.posicao,
+      preco: a.preco,
+      variacao: 0,
+      jogos,
+      somaDePontos: arredondar(media * jogos),
+      media,
+      ultimaPontuacao: a.ultimaPontuacao ?? 0,
+      rodadaAplicada: rodada - 1,
+    };
   }
 
   async mercado(): Promise<Mercado> {

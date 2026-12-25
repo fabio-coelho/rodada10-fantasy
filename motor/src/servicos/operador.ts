@@ -1,4 +1,5 @@
 import { pontuarPartidas, type PartidaPontuada } from '../ingestao/rodada.ts';
+import { precoDeEntrada } from '../regras/preco-inicial.ts';
 import type { Jogo } from './jogo.ts';
 
 /** De onde vêm as partidas de uma rodada, no formato bruto do provedor. */
@@ -18,6 +19,10 @@ export interface ResultadoDoPasso {
   /** Verdadeiro se este passo foi o que fechou o mercado. */
   fechouMercado: boolean;
   partidas: PartidaPontuada[];
+  /** Partidas remarcadas para muito depois do início da rodada, tratadas como adiadas. */
+  partidasForaDaJanela: string[];
+  /** Atletas que estrearam na rodada e entraram no mercado no fechamento. */
+  atletasIncluidos: number;
   /** Início da primeira partida da rodada. */
   primeiraPartida: Date | null;
   /** A partir de quando a rodada pode ser fechada, se todas as partidas estiverem encerradas. */
@@ -25,6 +30,11 @@ export interface ResultadoDoPasso {
 }
 
 const DURACAO_DA_PARTIDA_MS = 2 * 60 * 60 * 1000;
+/**
+ * Uma rodada cabe em poucos dias. Partida marcada para mais de 5 dias depois da
+ * primeira foi remarcada: não conta para a rodada nem segura o fechamento.
+ */
+const JANELA_DA_RODADA_MS = 5 * 24 * 60 * 60 * 1000;
 
 const inicioDe = (partida: any): number =>
   partida.starting_at_timestamp ? partida.starting_at_timestamp * 1000 : Date.parse(`${partida.starting_at}Z`);
@@ -50,8 +60,18 @@ export async function passo(opcoes: {
   const { jogo, fonte, esperaMs } = opcoes;
   const agora = (opcoes.agora ?? new Date()).getTime();
   const mercado = await jogo.mercado();
-  const brutas = await fonte.partidasDaRodada(mercado.rodada);
-  const base = { rodada: mercado.rodada, fechouMercado: false, partidas: [], primeiraPartida: null, fechamentoApos: null };
+  const todas = await fonte.partidasDaRodada(mercado.rodada);
+  const limite = Math.min(...todas.map(inicioDe)) + JANELA_DA_RODADA_MS;
+  const brutas = todas.filter((p) => inicioDe(p) <= limite);
+  const base = {
+    rodada: mercado.rodada,
+    fechouMercado: false,
+    partidas: [],
+    partidasForaDaJanela: todas.filter((p) => inicioDe(p) > limite).map((p) => String(p.name ?? p.id)),
+    atletasIncluidos: 0,
+    primeiraPartida: null,
+    fechamentoApos: null,
+  };
   if (brutas.length === 0) return { ...base, acao: 'sem_partidas' };
 
   const inicios = brutas.map(inicioDe);
@@ -66,7 +86,8 @@ export async function passo(opcoes: {
   }
 
   // As posições que valem são as do mercado do jogo, não as que o provedor informa na partida.
-  const pontuada = pontuarPartidas(brutas, await jogo.atletas());
+  const mercadoDeAtletas = await jogo.atletas();
+  const pontuada = pontuarPartidas(brutas, mercadoDeAtletas);
   await jogo.registrarPontuacoes(
     pontuada.atletas.map((a) => ({ id: a.id, pontos: a.pontuacao, entrouEmCampo: a.entrouEmCampo, scouts: a.scouts })),
     pontuada.completa,
@@ -75,7 +96,18 @@ export async function passo(opcoes: {
 
   if (pontuada.completa && agora >= fechamentoApos.getTime()) {
     await jogo.fecharRodada();
-    return { ...resultado, acao: 'rodada_fechada' };
+    // Quem apareceu nas partidas e não estava no mercado entra agora, para a rodada seguinte.
+    const noMercado = new Set(mercadoDeAtletas.map((a) => a.id));
+    const atletasIncluidos = await jogo.incluirAtletas(
+      pontuada.atletas
+        .filter((a) => !noMercado.has(a.id))
+        .map((a) => {
+          const jogos = a.entrouEmCampo ? 1 : 0;
+          const desempenho = { jogos, media: jogos ? a.pontuacao : 0, ultimaPontuacao: jogos ? a.pontuacao : 0 };
+          return { id: a.id, nome: a.apelido, clubeId: a.clubeId, posicao: a.posicao, preco: precoDeEntrada(desempenho), ...desempenho };
+        }),
+    );
+    return { ...resultado, atletasIncluidos, acao: 'rodada_fechada' };
   }
   return { ...resultado, acao: 'parciais' };
 }

@@ -95,7 +95,8 @@ async function resumo(resultado: ResultadoDoPasso): Promise<string> {
     '',
     '| Início | Partida | Placar | Estado |',
     '|---|---|---|---|',
-    ...resultado.partidas.map((p) => `| ${hora(`${p.inicio.replace(' ', 'T')}Z`)} | ${p.nome} | ${p.golsMandante ?? '-'} x ${p.golsVisitante ?? '-'} | ${p.estado} |`),
+    ...resultado.partidas.map((p) => `| ${hora(`${p.inicio.replace(' ', 'T')}Z`)} | ${p.nome} | ${p.golsMandante ?? '-'} x ${p.golsVisitante ?? '-'} | ${p.estado}${p.semEfeito ? ' (não conta para a rodada)' : ''} |`),
+    ...resultado.partidasForaDaJanela.map((nome) => `| remarcada | ${nome} | - | não conta para a rodada |`),
     '',
     '## Times',
     '',
@@ -128,7 +129,7 @@ async function umPasso(): Promise<void> {
     sem_partidas: `rodada ${resultado.rodada}: o provedor não tem partidas`,
     aguardando: `rodada ${resultado.rodada}: mercado aberto, primeira partida em ${resultado.primeiraPartida && hora(resultado.primeiraPartida)}`,
     parciais: `rodada ${resultado.rodada}: ${resultado.fechouMercado ? 'MERCADO FECHADO; ' : ''}parciais gravadas, ${encerradas}/${resultado.partidas.length} partidas encerradas`,
-    rodada_fechada: `rodada ${resultado.rodada}: RODADA FECHADA, mercado aberto para a rodada ${resultado.rodada + 1}`,
+    rodada_fechada: `rodada ${resultado.rodada}: RODADA FECHADA, ${resultado.atletasIncluidos} atletas novos no mercado, mercado aberto para a rodada ${resultado.rodada + 1}`,
   }[resultado.acao];
   console.log(`${hora(new Date())}  ${texto}`);
   if (resultado.acao === 'aguardando' || resultado.acao === 'sem_partidas') return;
