@@ -151,9 +151,10 @@
     <div class="cartao">
       <h2 id="titulo-do-time">Seu time</h2>
       <div class="resumo">
-        <div><small>Patrimônio</small><b id="patrimonio">–</b></div>
+        <div><small id="rotulo-do-patrimonio">Patrimônio</small><b id="patrimonio">–</b></div>
         <div><small>Custo do time</small><b id="custo">–</b></div>
         <div><small>Saldo</small><b id="saldo">–</b></div>
+        <p class="aviso oculto" id="limites-do-time" style="grid-column:1/-1;margin:0"></p>
       </div>
       <label>Esquema <select id="esquema"></select></label>
       <div id="vagas"></div>
@@ -253,7 +254,7 @@
         <label>Teto de custo do time, em moedas<br><input id="torneio-teto" type="number" min="1" step="0.01" placeholder="sem teto" class="campo-do-dialogo"></label>
         <label>Máximo de atletas do mesmo clube<br><input id="torneio-por-clube" type="number" min="1" max="12" placeholder="sem limite" class="campo-do-dialogo"></label>
         <label>Preço máximo de cada atleta, em moedas<br><input id="torneio-preco-maximo" type="number" min="1" step="0.01" placeholder="sem limite" class="campo-do-dialogo"></label>
-        <span class="aviso">A escalação do time é uma só. Na rodada em que ela não cumprir estas regras, o time entra neste torneio com zero ponto.</span>
+        <span class="aviso">Os times inscritos passam a ter estes limites na tela de escalação, e o jogo recusa a escalação que passar deles.</span>
       </div>
     </details>
     <span class="aviso" id="torneio-resumo"></span>
@@ -294,7 +295,7 @@ async function api(metodo, caminho, corpo) {
 }
 
 const MENSAGENS = {
-  vagas_do_esquema: 'o time não preenche as vagas do esquema', patrimonio_insuficiente: 'o custo passa do patrimônio',
+  vagas_do_esquema: 'o time não preenche as vagas do esquema', patrimonio_insuficiente: 'o custo passa do patrimônio', teto_de_custo: 'o custo passa do teto do torneio', maximo_por_clube: 'há atletas demais do mesmo clube para o torneio', preco_maximo_por_atleta: 'há atleta acima do preço máximo do torneio',
   capitao_fora_dos_titulares: 'escolha um capitão entre os titulares', tecnico_capitao: 'o técnico não pode ser capitão',
   atleta_repetido: 'há atleta repetido', reserva_sem_vaga_no_esquema: 'há reserva de posição que o esquema não usa',
   mais_de_um_reserva_na_posicao: 'só cabe um reserva por posição', reserva_mais_caro_que_titular: 'há reserva mais caro que o titular mais barato da posição', reserva_de_luxo_fora_do_banco: 'o reserva de luxo precisa estar no banco', mercado_fechado: 'o mercado está fechado', atleta_inativo: 'há atleta que não está mais disponível',
@@ -330,6 +331,18 @@ const iconeDoAtleta = (a) => {
   return icone(chave, a.status ? `${SITUACOES[chave][0]}: ${a.status_motivo ?? ''}${volta}` : undefined);
 };
 const desfalque = (a) => a.status ? ` <span class="etiqueta" style="background:#fbe4e2;color:var(--alerta)" title="${texto(a.status_motivo ?? '')}${a.status_ate ? ` · volta prevista: ${a.status_ate.split('-').reverse().join('/')}` : ''}">${a.status === 'indisponivel' ? 'indisponível' : a.status}</span>` : '';
+// Limites de escalação que os torneios do time impõem, além do patrimônio.
+const limitesDoTime = () => estado.time?.limites ?? {};
+// Quanto o time pode gastar: em torneio com teto vale o teto, e não o patrimônio.
+const tetoDoTime = () => limitesDoTime().teto_de_custo ?? estado.time?.patrimonio ?? 0;
+// Escolhidos do clube, entre titulares, técnico e banco.
+const escolhidosDoClube = (clubeId) => [...estado.edicao.titulares, ...estado.edicao.reservas].filter((id) => estado.porId.get(id)?.clube_id === clubeId).length;
+// A edição é a mesma escalação que está salva? Aí vale o preço de quando foi salva.
+const igualASalva = () => {
+  const s = estado.time?.escalacao, e = estado.edicao;
+  const mesmos = (a, b) => a.length === b.length && [...a].sort().join() === [...b].sort().join();
+  return !!s && s.esquema === e.esquema && mesmos(s.titulares, e.titulares) && mesmos(s.reservas ?? [], e.reservas);
+};
 const custo = () => estado.edicao.titulares.reduce((soma, id) => soma + (estado.porId.get(id)?.preco_num ?? 0), 0);
 const vagasLivres = (posicaoId) => {
   const chave = POSICOES.find((p) => p[0] === posicaoId)[1];
@@ -357,12 +370,18 @@ function desenharSituacao() {
 
 function desenharTime() {
   const e = estado.edicao;
-  const patrimonio = estado.time?.patrimonio ?? 0;
-  const saldo = patrimonio - custo();
-  $('patrimonio').textContent = moeda(patrimonio);
+  const saldo = tetoDoTime() - custo();
+  const l = limitesDoTime();
+  const frases = [l.teto_de_custo ? `teto de ${moeda(l.teto_de_custo)} moedas` : '', l.maximo_por_clube ? `até ${l.maximo_por_clube} atletas por clube` : '', l.preco_maximo_por_atleta ? `atletas de até ${moeda(l.preco_maximo_por_atleta)} moedas` : ''].filter(Boolean);
+  $('limites-do-time').classList.toggle('oculto', frases.length === 0);
+  // Escalação salva dentro do teto e que encareceu depois: continua valendo como está.
+  const encareceu = l.teto_de_custo && saldo < -0.004 && igualASalva();
+  $('limites-do-time').textContent = frases.length ? `Limites do torneio deste time: ${frases.join(', ')}.${l.teto_de_custo ? ' Aqui vale o teto, e não o patrimônio do time.' : ''}${encareceu ? ' Os preços subiram depois que você escalou: a escalação salva continua valendo. Se mexer no time, passam a valer os preços de hoje.' : ''}` : '';
+  $('rotulo-do-patrimonio').textContent = l.teto_de_custo ? 'Teto do torneio' : 'Patrimônio';
+  $('patrimonio').textContent = moeda(tetoDoTime());
   $('custo').textContent = moeda(custo());
   $('saldo').textContent = moeda(saldo);
-  $('saldo').className = saldo < -0.004 ? 'negativo' : '';
+  $('saldo').className = saldo < -0.004 && !encareceu ? 'negativo' : '';
   $('esquema').innerHTML = Object.keys(estado.esquemas).map((s) => `<option${s === e.esquema ? ' selected' : ''}>${s}</option>`).join('');
   // Campinho: atacantes em cima, goleiro embaixo; na linha de defesa os laterais ficam nas pontas.
   const titularesDe = (posicaoId) => {
@@ -406,11 +425,16 @@ function desenharMercado() {
   const nome = $('filtro-nome').value.trim().toLowerCase();
   const clubeId = $('filtro-clube').value;
   const ordem = $('ordem').value;
-  const saldo = (estado.time?.patrimonio ?? 0) - custo();
+  const saldo = tetoDoTime() - custo();
+  const limites = limitesDoTime();
+  const foraDoLimite = (a) => limites.preco_maximo_por_atleta && a.preco_num > limites.preco_maximo_por_atleta + 0.004 ? 'acima do preço do torneio'
+    : '';
+  const clubeCheio = (a) => limites.maximo_por_clube && escolhidosDoClube(a.clube_id) >= limites.maximo_por_clube ? 'clube no limite' : '';
   const escalados = new Set([...estado.edicao.titulares, ...estado.edicao.reservas]);
   // Por que o atleta não pode ser escolhido agora; vazio se pode.
   const motivoDe = (a) => a.inativo ? 'fora do clube' : escalados.has(a.atleta_id) ? 'no time'
-    : vagasLivres(a.posicao_id) > 0 ? (a.preco_num > saldo + 0.004 ? 'sem saldo' : '')
+    : clubeCheio(a) ? clubeCheio(a)
+    : vagasLivres(a.posicao_id) > 0 ? (foraDoLimite(a) || (a.preco_num > saldo + 0.004 ? 'sem saldo' : ''))
     : !cabeNoBanco(a.posicao_id) ? 'sem vaga' : a.preco_num > tetoDoReserva(a.posicao_id) + 0.004 ? 'caro para o banco' : '';
   const soQuemCabe = $('so-quem-cabe').checked;
   // Filtros em uso, por extenso, para a mensagem de lista vazia dizer o que está restringindo.
@@ -433,7 +457,7 @@ function desenharMercado() {
     const motivo = motivoDe(a);
     const variacao = a.variacao_num ? `<span class="${a.variacao_num > 0 ? 'alta' : 'baixa'}">${a.variacao_num > 0 ? '+' : ''}${moeda(a.variacao_num)}</span>` : '–';
     const botao = motivo ? `<span class="etiqueta">${motivo}</span>` : titular ? `<button class="mini" data-escalar="${texto(a.atleta_id)}">Escalar</button>` : `<button class="mini" data-reservar="${texto(a.atleta_id)}">Banco</button>`;
-    return `<tr class="${a.inativo ? 'fora' : ''}"><td><span class="pos">${SIGLA[a.posicao_id]}</span>${iconeDoAtleta(a)}${texto(a.apelido)}</td><td>${escudo(a.clube_id)}${texto(clube(a.clube_id).abreviacao)}</td><td class="n">${moeda(a.preco_num)}</td><td class="n">${variacao}</td><td class="n">${moeda(a.media_num)}</td><td class="n">${moeda(a.pontos_num)}</td><td class="n">${moeda(a.minimo_para_valorizar)}</td><td class="n">${a.jogos_num}</td><td>${botao}</td></tr>`;
+    return `<tr class="${a.inativo || motivo === 'clube no limite' || motivo === 'acima do preço do torneio' ? 'fora' : ''}"><td><span class="pos">${SIGLA[a.posicao_id]}</span>${iconeDoAtleta(a)}${texto(a.apelido)}</td><td>${escudo(a.clube_id)}${texto(clube(a.clube_id).abreviacao)}</td><td class="n">${moeda(a.preco_num)}</td><td class="n">${variacao}</td><td class="n">${moeda(a.media_num)}</td><td class="n">${moeda(a.pontos_num)}</td><td class="n">${moeda(a.minimo_para_valorizar)}</td><td class="n">${a.jogos_num}</td><td>${botao}</td></tr>`;
   }).join('') + (ocultos ? `<tr><td colspan="9" class="aviso" style="white-space:normal">${lista.length ? '' : 'Nenhum atleta cabe no time com esses filtros. '}${ocultos} ${ocultos === 1 ? 'atleta oculto' : 'atletas ocultos'} por não caber no time agora (posição já preenchida, sem saldo ou já escalado). <button class="mini" data-mostrar-todos="1">Mostrar todos</button></td></tr>` : lista.length ? '' : `<tr><td colspan="9" class="aviso" style="white-space:normal">Nenhum atleta com estes filtros: ${filtrosAtivos.join(', ') || 'nenhum'}. <button class="mini" data-limpar-filtros="1">Limpar filtros</button></td></tr>`);
   $('filtro-status').innerHTML = Object.entries(SITUACOES).map(([chave, [rotulo, dica]]) => `<button data-status="${chave}" title="${texto(dica)}" class="${situacoes.has(chave) ? 'ativa' : ''}">${icone(chave)}${rotulo}</button>`).join('');
   $('filtro-posicao').innerHTML = [[0, 'Todos'], ...POSICOES.map(([id]) => [id, SIGLA[id]])].map(([id, rotulo]) => `<button data-posicao="${id}" class="${estado.filtroPosicao === id ? 'ativa' : ''}">${rotulo}</button>`).join('');
@@ -693,6 +717,13 @@ async function desenharTorneios() {
   $('torneio').innerHTML = `<p class="aviso" style="margin-top:0"><span class="etiqueta">${FORMATOS[s.formato]}${atual.returno ? ' · turno e returno' : ''}${atual.repescagem ? ' · com repescagem' : ''}</span> ${regras} ${atual.times.length} times · rodadas ${s.rodada_inicial} a ${s.rodada_final} · ${situacao} <button class="mini" data-copiar-torneio="${texto(atual.id)}" style="margin-left:8px" title="Copia um link que mostra este torneio a outra pessoa">Copiar link</button> <button class="mini" data-excluir-torneio="${texto(atual.id)}">Excluir</button></p>${foraDasRegras}${corpo}<p class="aviso">● marca os seus times. O sorteio sai de um código gravado na criação do torneio e pode ser refeito para conferência.</p>`;
 }
 
+// Grava (ou retira, com null) os limites de escalação nos times e atualiza os times desta tela.
+async function aplicarLimites(timeIds, limites) {
+  await Promise.all(timeIds.map((id) => api('PATCH', `/times/${encodeURIComponent(id)}`, { limites }).catch(() => null)));
+  estado.times = (await api('GET', `/times?dono=${encodeURIComponent(dono)}`)).times;
+  if (estado.time) estado.time = estado.times.find((t) => t.time_id === estado.time.time_id) ?? estado.time;
+}
+
 async function novoTorneio() {
   // Participantes possíveis nesta tela: os seus times e os times de teste.
   const [meus, deTeste] = await Promise.all([api('GET', `/times?dono=${encodeURIComponent(dono)}`), dono === 'teste' ? { times: [] } : api('GET', '/times?dono=teste').catch(() => ({ times: [] }))]);
@@ -724,6 +755,8 @@ async function novoTorneio() {
   const torneio = { ...(Object.keys(restricoes).length ? { restricoes } : {}), repescagem: $('torneio-formato').value === 'mata_mata' && $('torneio-repescagem').checked, id: crypto.randomUUID(), nome, formato: $('torneio-formato').value, times: marcados(), semente: crypto.randomUUID(), rodada_inicial: Number($('torneio-rodada').value), returno: $('torneio-formato').value === 'pontos_corridos' && $('torneio-returno').checked, ...($('torneio-formato').value === 'copa' ? { rodadas_de_grupos: Math.max(1, Number($('torneio-grupos').value) || 1) } : {}) };
   guardarTorneios([...torneiosSalvos(), torneio]);
   estado.torneio = torneio.id;
+  // No site, é a inscrição no torneio que grava os limites no time. Aqui, a criação do torneio faz esse papel.
+  if (torneio.restricoes) await aplicarLimites(torneio.times, torneio.restricoes);
   await desenharTorneios();
 }
 
@@ -758,9 +791,11 @@ document.addEventListener('click', (evento) => {
   }
   if (d.excluirTorneio) {
     if (!confirm('Excluir este torneio de teste? Ele só existe neste navegador.')) return;
+    const excluido = torneiosSalvos().find((t) => t.id === d.excluirTorneio);
     guardarTorneios(torneiosSalvos().filter((t) => t.id !== d.excluirTorneio));
     estado.torneio = null;
-    return desenharTorneios();
+    // Sem o torneio, os times dele deixam de ter os limites.
+    return (excluido?.restricoes ? aplicarLimites(excluido.times, null) : Promise.resolve()).then(desenharTorneios);
   }
   if (d.abrirTime) {
     usarTime(estado.times.find((t) => t.time_id === d.abrirTime));

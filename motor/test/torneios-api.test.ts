@@ -120,7 +120,9 @@ test('torneios pela API: repescagem e regras de escalação do torneio', async (
   assert.equal(Object.keys(comTeto.irregulares['1']).length, 3); // o quarto time nem escalou
   assert.deepEqual(comTeto.irregulares['1'][times[0]], ['teto_de_custo']);
   for (const duelo of comTeto.mata_mata.fases[0].duelos) assert.deepEqual([duelo.pontos_a, duelo.pontos_b], [0, 0]);
-  // Limites folgados (os preços sobem depois da rodada 1): ninguém irregular, resultado igual ao sem regra.
+  // O teto vale pelos preços de quando o time foi escalado (60): a valorização depois da rodada 1 não o torna irregular.
+  assert.deepEqual((await situacao({ ...pedido, restricoes: { teto_de_custo: 60, preco_maximo_por_atleta: 5 } })).json.irregulares, {});
+  // Limites folgados: ninguém irregular, resultado igual ao sem regra.
   const folgado = (await situacao({ ...pedido, restricoes: { teto_de_custo: 500, preco_maximo_por_atleta: 50 } })).json;
   assert.deepEqual(folgado.irregulares, {});
   assert.deepEqual(folgado.mata_mata, (await situacao(pedido)).json.mata_mata);
@@ -129,6 +131,39 @@ test('torneios pela API: repescagem e regras de escalação do torneio', async (
   assert.deepEqual(porClube.irregulares['1'][times[1]], ['maximo_por_clube']);
   assert.equal((await situacao({ ...pedido, restricoes: { teto_de_custo: -1 } })).status, 400);
   assert.equal((await situacao({ ...pedido, restricoes: 'nenhuma' })).status, 400);
+});
+
+test('limites do torneio no time: a escalação que passa deles é recusada ao salvar', async () => {
+  const chamar = async (metodo: string, caminho: string, corpo?: unknown) => {
+    const resposta = await fetch(base + caminho, { method: metodo, headers: { 'content-type': 'application/json' }, body: corpo === undefined ? undefined : JSON.stringify(corpo) });
+    return { status: resposta.status, json: (await resposta.json()) as any };
+  };
+  const time = (await chamar('POST', '/times', { dono: 'u7', nome: 'Com teto' })).json;
+  assert.equal(time.limites, null);
+  const escalacao = { esquema: '4-4-2', titulares: IDS, capitao_id: 'a10' };
+  const custo = (await chamar('GET', '/atletas/mercado')).json.atletas.reduce((soma: number, a: any) => soma + a.preco_num, 0);
+  assert.ok(custo <= 100);
+
+  // Teto abaixo do custo: recusa, mesmo com patrimônio sobrando.
+  const comTeto = await chamar('PATCH', `/times/${time.time_id}`, { limites: { teto_de_custo: custo - 1 } });
+  assert.deepEqual(comTeto.json.limites, { teto_de_custo: custo - 1, maximo_por_clube: null, preco_maximo_por_atleta: null });
+  const recusada = await chamar('PUT', `/times/${time.time_id}/escalacao`, escalacao);
+  assert.deepEqual([recusada.status, recusada.json.erro, recusada.json.detalhes], [422, 'escalacao_invalida', ['teto_de_custo']]);
+
+  // Os três limites de uma vez: todos os atletas são do mesmo clube e algum custa mais que o preço máximo.
+  await chamar('PATCH', `/times/${time.time_id}`, { limites: { teto_de_custo: custo - 1, maximo_por_clube: 5, preco_maximo_por_atleta: 0.5 } });
+  assert.deepEqual((await chamar('PUT', `/times/${time.time_id}/escalacao`, escalacao)).json.detalhes, ['teto_de_custo', 'maximo_por_clube', 'preco_maximo_por_atleta']);
+
+  // Com teto, é ele que conta, e não o patrimônio: um teto acima do patrimônio deixa gastar mais que o patrimônio.
+  const rico = (await chamar('PATCH', `/times/${time.time_id}`, { limites: { teto_de_custo: 1000 } })).json;
+  assert.ok(rico.patrimonio < 1000);
+  // Limites folgados ou retirados: aceita.
+  await chamar('PATCH', `/times/${time.time_id}`, { limites: { teto_de_custo: custo, maximo_por_clube: 12 } });
+  assert.equal((await chamar('PUT', `/times/${time.time_id}/escalacao`, escalacao)).status, 200);
+  const semLimites = await chamar('PATCH', `/times/${time.time_id}`, { limites: null });
+  assert.equal(semLimites.json.limites, null);
+  assert.equal(semLimites.json.nome, 'Com teto');
+  assert.equal((await chamar('PATCH', `/times/${time.time_id}`, { limites: { teto_de_custo: 0 } })).status, 400);
 });
 
 test('torneios pela API: pedidos inválidos', async () => {

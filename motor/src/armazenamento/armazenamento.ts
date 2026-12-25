@@ -61,6 +61,8 @@ export interface EscalacaoSalva {
   capitaoId: string;
   reservas: string[];
   reservaDeLuxoId?: string;
+  /** Preço de cada titular no momento em que a escalação foi salva: é o que vale para o teto de um torneio. */
+  precos?: Record<string, number>;
 }
 
 /**
@@ -70,12 +72,29 @@ export interface EscalacaoSalva {
 export const ETIQUETAS_DE_TIME = ['valorizacao', 'tiro_curto', 'regular'] as const;
 export type EtiquetaDeTime = (typeof ETIQUETAS_DE_TIME)[number];
 
+/**
+ * Limites de escalação além do patrimônio, vindos dos torneios em que o time
+ * está inscrito. Quem define é o site; o jogo recusa a escalação que passa deles.
+ */
+export interface LimitesDeEscalacao {
+  /**
+   * Custo máximo dos titulares, pelos preços do momento em que a escalação é
+   * salva. Substitui o patrimônio: com teto, é ele que o time pode gastar.
+   */
+  tetoDeCusto?: number;
+  /** Máximo de atletas do mesmo clube, entre titulares, técnico e banco. */
+  maximoPorClube?: number;
+  /** Preço máximo de cada titular. */
+  precoMaximoPorAtleta?: number;
+}
+
 export interface Time {
   id: string;
   competicao: string;
   dono: string;
   nome: string;
   etiqueta?: EtiquetaDeTime;
+  limites?: LimitesDeEscalacao;
   /** Saldo mais o valor dos titulares escalados. Fica no mesmo documento da escalação. */
   patrimonio: number;
   escalacao: EscalacaoSalva | null;
@@ -118,6 +137,8 @@ export interface EscalacaoDaRodada {
   rodada: number;
   timeId: string;
   escalacao: Escalacao;
+  /** Preço de cada titular quando a escalação foi salva (pode ser de rodadas atrás). */
+  precosAoSalvar?: Record<string, number>;
   /** Preenchida no fechamento da rodada. */
   pontuacao: PontuacaoDoTime | null;
   /** Quanto o patrimônio do time variou nesta rodada. Preenchida no fechamento. */

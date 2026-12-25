@@ -70,16 +70,16 @@ const chaveDaApi = (chave: SituacaoDaChave) => ({
   fases: chave.fases.map((f) => ({ rodada: f.rodada, duelos: f.duelos.map(dueloDaApi) })),
 });
 /** Regras de escalação do torneio vindas do pedido: números positivos, ou ausentes. */
-function restricoesDoTorneio(valor: unknown): RestricoesDoTorneio {
+function restricoesDoTorneio(valor: unknown, campo = 'restricoes'): RestricoesDoTorneio {
   if (valor === undefined || valor === null) return {};
-  if (typeof valor !== 'object' || Array.isArray(valor)) throw new ErroHttp(400, 'campo_invalido: restricoes');
+  if (typeof valor !== 'object' || Array.isArray(valor)) throw new ErroHttp(400, `campo_invalido: ${campo}`);
   const bruto = valor as Record<string, unknown>;
   const restricoes: RestricoesDoTorneio = {};
   const campos = [['teto_de_custo', 'tetoDeCusto'], ['maximo_por_clube', 'maximoPorClube'], ['preco_maximo_por_atleta', 'precoMaximoPorAtleta']] as const;
   for (const [daApi, interno] of campos) {
     if (bruto[daApi] === undefined || bruto[daApi] === null) continue;
     const numero = Number(bruto[daApi]);
-    if (!Number.isFinite(numero) || numero <= 0) throw new ErroHttp(400, `campo_invalido: restricoes.${daApi}`);
+    if (!Number.isFinite(numero) || numero <= 0) throw new ErroHttp(400, `campo_invalido: ${campo}.${daApi}`);
     restricoes[interno] = numero;
   }
   return restricoes;
@@ -131,6 +131,10 @@ const timeDaApi = (t: Time) => ({
   dono: t.dono,
   nome: t.nome,
   etiqueta: t.etiqueta ?? null,
+  // Limites de escalação vindos dos torneios do time, ou null.
+  limites: t.limites
+    ? { teto_de_custo: t.limites.tetoDeCusto ?? null, maximo_por_clube: t.limites.maximoPorClube ?? null, preco_maximo_por_atleta: t.limites.precoMaximoPorAtleta ?? null }
+    : null,
   patrimonio: t.patrimonio,
   escalacao: t.escalacao && {
     esquema: t.escalacao.esquema,
@@ -360,6 +364,7 @@ async function rotear(jogo: Jogo, metodo: string, url: URL, req: IncomingMessage
           await jogo.alterarTime(partes[1], {
             ...(corpo.nome !== undefined ? { nome: texto(corpo.nome, 'nome') } : {}),
             ...(corpo.etiqueta !== undefined ? { etiqueta: corpo.etiqueta === null ? null : etiquetaValida(corpo.etiqueta) } : {}),
+            ...(corpo.limites !== undefined ? { limites: corpo.limites === null ? null : restricoesDoTorneio(corpo.limites, 'limites') } : {}),
           }),
         ),
       ];

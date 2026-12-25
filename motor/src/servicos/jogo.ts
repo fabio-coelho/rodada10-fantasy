@@ -6,6 +6,7 @@ import type {
   EscalacaoDaRodada,
   EscalacaoSalva,
   EtiquetaDeTime,
+  LimitesDeEscalacao,
   Mercado,
   PartidaSalva,
   PontuacaoDoAtleta,
@@ -66,19 +67,37 @@ export interface PedidoDeTorneio {
 }
 
 /**
- * Regras de escalação próprias do torneio. A escalação do time é uma só; a
- * que não cumpre as regras do torneio numa rodada entra nele com zero ponto.
+ * Regras de escalação próprias do torneio. O site as grava como limites dos
+ * times inscritos, e o jogo recusa a escalação que passa deles. Valem os
+ * preços do momento em que a escalação foi salva: a valorização posterior não
+ * a torna irregular. Só entra no torneio com zero a escalação que já estava
+ * fora das regras quando foi salva (por exemplo, salva antes da inscrição).
  */
-export interface RestricoesDoTorneio {
-  /** Custo máximo dos titulares. */
-  tetoDeCusto?: number;
-  /** Máximo de titulares do mesmo clube (técnico incluído). */
-  maximoPorClube?: number;
-  /** Preço máximo de cada titular. */
-  precoMaximoPorAtleta?: number;
-}
+export type RestricoesDoTorneio = LimitesDeEscalacao;
 
 export type Irregularidade = 'teto_de_custo' | 'maximo_por_clube' | 'preco_maximo_por_atleta';
+
+/** O que a escalação descumpre dos limites dados. `clubeDe` só é consultado se há limite por clube. */
+export function irregularidades(
+  escalacao: Escalacao,
+  limites: LimitesDeEscalacao,
+  clubeDe: (atletaId: string) => string | undefined,
+): Irregularidade[] {
+  const achados: Irregularidade[] = [];
+  if (limites.tetoDeCusto !== undefined && arredondar(custoDaEscalacao(escalacao)) > limites.tetoDeCusto) achados.push('teto_de_custo');
+  if (limites.maximoPorClube !== undefined) {
+    const porClube = new Map<string, number>();
+    for (const a of [...escalacao.titulares, ...(escalacao.reservas ?? [])]) {
+      const clube = clubeDe(a.id) ?? a.id;
+      porClube.set(clube, (porClube.get(clube) ?? 0) + 1);
+    }
+    if ([...porClube.values()].some((n) => n > limites.maximoPorClube!)) achados.push('maximo_por_clube');
+  }
+  if (limites.precoMaximoPorAtleta !== undefined && escalacao.titulares.some((a) => a.preco > limites.precoMaximoPorAtleta!)) {
+    achados.push('preco_maximo_por_atleta');
+  }
+  return achados;
+}
 
 /** Jogo de tabela com a rodada do campeonato e, se já decidido, a pontuação de cada lado. */
 export interface JogoComPlacar extends JogoDoTorneio {
@@ -317,8 +336,14 @@ export class Jogo {
   }
 
   /** Troca o nome ou a etiqueta do time; etiqueta null tira a etiqueta. Vale com o mercado aberto ou fechado. */
-  async alterarTime(timeId: string, mudancas: { nome?: string; etiqueta?: EtiquetaDeTime | null }): Promise<Time> {
+  async alterarTime(
+    timeId: string,
+    mudancas: { nome?: string; etiqueta?: EtiquetaDeTime | null; limites?: LimitesDeEscalacao | null },
+  ): Promise<Time> {
     const time = await this.time(timeId);
+    // Os limites valem para as próximas vezes em que a escalação for salva; a que já está salva não é mexida.
+    if (mudancas.limites === null || (mudancas.limites && Object.keys(mudancas.limites).length === 0)) delete time.limites;
+    else if (mudancas.limites !== undefined) time.limites = mudancas.limites;
     if (mudancas.nome !== undefined) time.nome = mudancas.nome;
     if (mudancas.etiqueta === null) delete time.etiqueta;
     else if (mudancas.etiqueta !== undefined) time.etiqueta = mudancas.etiqueta;
@@ -395,8 +420,17 @@ export class Jogo {
     const time = await this.time(timeId);
 
     const escalacao = await this.#resolver(pedido);
-    const erros = validarEscalacao(escalacao, time.patrimonio);
+    // Com teto de torneio, é o teto que o time pode gastar, e não o patrimônio.
+    const comTeto = time.limites?.tetoDeCusto !== undefined;
+    const erros = validarEscalacao(escalacao, comTeto ? Infinity : time.patrimonio);
     if (erros.length > 0) throw new ErroDeJogo('escalacao_invalida', erros);
+    if (time.limites) {
+      const clubes = time.limites.maximoPorClube
+        ? new Map((await this.#arm.atletasPorId(this.competicao, [...pedido.titulares, ...(pedido.reservas ?? [])])).map((a) => [a.id, a.clubeId]))
+        : null;
+      const fora = irregularidades(escalacao, time.limites, (id) => clubes?.get(id));
+      if (fora.length > 0) throw new ErroDeJogo('escalacao_invalida', fora);
+    }
 
     time.escalacao = {
       esquema: pedido.esquema,
@@ -404,6 +438,7 @@ export class Jogo {
       capitaoId: pedido.capitaoId,
       reservas: [...(pedido.reservas ?? [])],
       ...(pedido.reservaDeLuxoId ? { reservaDeLuxoId: pedido.reservaDeLuxoId } : {}),
+      precos: Object.fromEntries(escalacao.titulares.map((a) => [a.id, a.preco])),
     };
     await this.#arm.salvarTime(time);
     return time;
@@ -434,6 +469,7 @@ export class Jogo {
           reservas: time.escalacao.reservas.map(daTabela),
           reservaDeLuxoId: time.escalacao.reservaDeLuxoId,
         },
+        ...(time.escalacao.precos ? { precosAoSalvar: time.escalacao.precos } : {}),
         pontuacao: null,
       });
     }
@@ -632,22 +668,14 @@ export class Jogo {
     const clubeDe = restricoes.maximoPorClube
       ? new Map((await this.#arm.atletas(this.competicao)).map((a) => [a.id, a.clubeId]))
       : null;
-    const problemas = (escalacao: Escalacao): Irregularidade[] => {
-      const achados: Irregularidade[] = [];
-      if (restricoes.tetoDeCusto !== undefined && arredondar(custoDaEscalacao(escalacao)) > restricoes.tetoDeCusto) achados.push('teto_de_custo');
-      if (clubeDe) {
-        const porClube = new Map<string, number>();
-        for (const a of escalacao.titulares) porClube.set(clubeDe.get(a.id) ?? a.id, (porClube.get(clubeDe.get(a.id) ?? a.id) ?? 0) + 1);
-        if ([...porClube.values()].some((n) => n > restricoes.maximoPorClube!)) achados.push('maximo_por_clube');
-      }
-      if (restricoes.precoMaximoPorAtleta !== undefined && escalacao.titulares.some((a) => a.preco > restricoes.precoMaximoPorAtleta!)) {
-        achados.push('preco_maximo_por_atleta');
-      }
-      return achados;
-    };
+    const problemas = (escalacao: Escalacao) => irregularidades(escalacao, restricoes, (id) => clubeDe?.get(id));
     const irregulares: SituacaoDoTorneio['irregulares'] = {};
     const irregular = (rodada: number, c: EscalacaoDaRodada): boolean => {
-      const achados = problemas(c.escalacao);
+      // Para teto e preço máximo valem os preços de quando a escalação foi salva.
+      const aoSalvar = c.precosAoSalvar;
+      const achados = problemas(
+        aoSalvar ? { ...c.escalacao, titulares: c.escalacao.titulares.map((a) => ({ ...a, preco: aoSalvar[a.id] ?? a.preco })) } : c.escalacao,
+      );
       if (achados.length > 0) (irregulares[rodada] ??= {})[c.timeId] = achados;
       return achados.length > 0;
     };
