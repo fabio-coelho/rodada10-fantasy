@@ -1,8 +1,10 @@
 import type {
   Armazenamento,
   AtletaDoMercado,
+  Clube,
   EscalacaoDaRodada,
   Mercado,
+  PartidasDaRodada,
   PontuacoesDaRodada,
   Time,
 } from './armazenamento.ts';
@@ -13,6 +15,8 @@ export interface EstadoGuardado {
   times: Time[];
   escalacoes: EscalacaoDaRodada[];
   pontuacoes: PontuacoesDaRodada[];
+  clubes: Clube[];
+  partidas: PartidasDaRodada[];
 }
 
 /** Armazenamento em memória, para testes e simulações. Entrega e guarda cópias. */
@@ -22,6 +26,8 @@ export class ArmazenamentoEmMemoria implements Armazenamento {
   readonly #times = new Map<string, Time>();
   readonly #escalacoes = new Map<string, EscalacaoDaRodada>();
   readonly #pontuacoes = new Map<string, PontuacoesDaRodada>();
+  readonly #clubes = new Map<string, Clube>();
+  readonly #partidas = new Map<string, PartidasDaRodada>();
 
   /** Tudo o que está guardado, num objeto que pode virar JSON. */
   exportar(): EstadoGuardado {
@@ -31,6 +37,8 @@ export class ArmazenamentoEmMemoria implements Armazenamento {
       times: [...this.#times.values()],
       escalacoes: [...this.#escalacoes.values()],
       pontuacoes: [...this.#pontuacoes.values()],
+      clubes: [...this.#clubes.values()],
+      partidas: [...this.#partidas.values()],
     });
   }
 
@@ -41,6 +49,8 @@ export class ArmazenamentoEmMemoria implements Armazenamento {
     await this.salvarTimes(estado.times ?? []);
     await this.salvarEscalacoesDaRodada(estado.escalacoes ?? []);
     for (const pontuacoes of estado.pontuacoes ?? []) await this.salvarPontuacoes(pontuacoes);
+    await this.salvarClubes(estado.clubes ?? []);
+    for (const partidas of estado.partidas ?? []) await this.salvarPartidas(partidas);
   }
 
   async atletas(competicao: string) {
@@ -97,5 +107,20 @@ export class ArmazenamentoEmMemoria implements Armazenamento {
   }
   async salvarPontuacoes(pontuacoes: PontuacoesDaRodada) {
     this.#pontuacoes.set(`${pontuacoes.competicao}:${pontuacoes.rodada}`, structuredClone(pontuacoes));
+  }
+
+  async clubes(competicao: string) {
+    return [...this.#clubes.values()].filter((c) => c.competicao === competicao).map((c) => structuredClone(c));
+  }
+  async salvarClubes(clubes: readonly Clube[]) {
+    for (const c of clubes) this.#clubes.set(`${c.competicao}:${c.id}`, structuredClone(c));
+  }
+
+  async partidas(competicao: string, rodada: number) {
+    const partidas = this.#partidas.get(`${competicao}:${rodada}`);
+    return partidas ? structuredClone(partidas) : null;
+  }
+  async salvarPartidas(partidas: PartidasDaRodada) {
+    this.#partidas.set(`${partidas.competicao}:${partidas.rodada}`, structuredClone(partidas));
   }
 }

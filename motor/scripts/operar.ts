@@ -132,9 +132,10 @@ async function umPasso(): Promise<void> {
     rodada_fechada: `rodada ${resultado.rodada}: RODADA FECHADA, ${resultado.atletasIncluidos} atletas novos no mercado, mercado aberto para a rodada ${resultado.rodada + 1}`,
   }[resultado.acao];
   console.log(`${hora(new Date())}  ${texto}`);
+  // Antes do primeiro jogo só muda a tabela de partidas, e o arquivo só é regravado se ela mudou.
+  await armazenamento.gravar();
   if (resultado.acao === 'aguardando' || resultado.acao === 'sem_partidas') return;
 
-  await armazenamento.gravar();
   await writeFile(path.join(pasta, 'RESUMO.md'), await resumo(resultado));
   await appendFile(path.join(pasta, 'registro.log'), `${new Date().toISOString()}  ${texto}\n`);
 }

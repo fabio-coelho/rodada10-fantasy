@@ -48,6 +48,36 @@ export interface Time {
   patrimonio: number;
   escalacao: EscalacaoSalva | null;
   rodadaAplicada: number;
+  /** Soma das pontuações definitivas das rodadas já fechadas. */
+  pontos?: number;
+}
+
+export interface Clube {
+  competicao: string;
+  id: string;
+  nome: string;
+  abreviacao: string;
+  escudo: string;
+}
+
+export interface PartidaSalva {
+  id: string;
+  mandanteId: string;
+  visitanteId: string;
+  golsMandante: number | null;
+  golsVisitante: number | null;
+  /** Início em ISO 8601 (UTC). */
+  inicio: string;
+  estado: string;
+  encerrada: boolean;
+  /** Adiada, cancelada ou remarcada para fora da rodada: não conta. */
+  semEfeito: boolean;
+}
+
+export interface PartidasDaRodada {
+  competicao: string;
+  rodada: number;
+  partidas: PartidaSalva[];
 }
 
 /** Cópia imutável da escalação no fechamento do mercado, com posição e preço daquele momento. */
@@ -96,4 +126,10 @@ export interface Armazenamento {
 
   pontuacoes(competicao: string, rodada: number): Promise<PontuacoesDaRodada | null>;
   salvarPontuacoes(pontuacoes: PontuacoesDaRodada): Promise<void>;
+
+  clubes(competicao: string): Promise<Clube[]>;
+  salvarClubes(clubes: readonly Clube[]): Promise<void>;
+
+  partidas(competicao: string, rodada: number): Promise<PartidasDaRodada | null>;
+  salvarPartidas(partidas: PartidasDaRodada): Promise<void>;
 }

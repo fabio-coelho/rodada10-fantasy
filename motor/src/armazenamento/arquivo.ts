@@ -22,11 +22,17 @@ export class ArmazenamentoEmArquivo extends ArmazenamentoEmMemoria {
     return armazenamento;
   }
 
-  /** Grava num arquivo temporário e troca, para nunca deixar o arquivo pela metade. */
-  async gravar(): Promise<void> {
+  /**
+   * Grava num arquivo temporário e troca, para nunca deixar o arquivo pela metade.
+   * Não toca no arquivo se nada mudou; devolve se gravou.
+   */
+  async gravar(): Promise<boolean> {
+    const conteudo = JSON.stringify(this.exportar(), null, 1);
+    if (existsSync(this.caminho) && (await readFile(this.caminho, 'utf8')) === conteudo) return false;
     await mkdir(path.dirname(this.caminho), { recursive: true });
     const temporario = `${this.caminho}.tmp`;
-    await writeFile(temporario, JSON.stringify(this.exportar(), null, 1));
+    await writeFile(temporario, conteudo);
     await rename(temporario, this.caminho);
+    return true;
   }
 }

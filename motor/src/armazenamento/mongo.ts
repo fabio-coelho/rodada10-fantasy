@@ -2,8 +2,10 @@ import { MongoClient, type AnyBulkWriteOperation, type Collection, type Db } fro
 import type {
   Armazenamento,
   AtletaDoMercado,
+  Clube,
   EscalacaoDaRodada,
   Mercado,
+  PartidasDaRodada,
   PontuacoesDaRodada,
   Time,
 } from './armazenamento.ts';
@@ -52,12 +54,15 @@ export class ArmazenamentoMongo implements Armazenamento {
   get #times() { return this.#db.collection<Doc<Time>>('times'); }
   get #escalacoes() { return this.#db.collection<Doc<EscalacaoDaRodada>>('escalacoes_da_rodada'); }
   get #pontuacoes() { return this.#db.collection<Doc<PontuacoesDaRodada>>('pontuacoes'); }
+  get #clubes() { return this.#db.collection<Doc<Clube>>('clubes'); }
+  get #partidas() { return this.#db.collection<Doc<PartidasDaRodada>>('partidas'); }
 
   async #criarIndices(): Promise<void> {
     await this.#atletas.createIndex({ competicao: 1 });
     await this.#times.createIndex({ competicao: 1 });
     await this.#times.createIndex({ dono: 1 });
     await this.#escalacoes.createIndex({ competicao: 1, rodada: 1 });
+    await this.#clubes.createIndex({ competicao: 1 });
   }
 
   async #gravarVarios<T extends object>(colecao: Collection<Doc<T>>, docs: readonly T[], id: (doc: T) => string) {
@@ -114,5 +119,19 @@ export class ArmazenamentoMongo implements Armazenamento {
   }
   salvarPontuacoes(pontuacoes: PontuacoesDaRodada) {
     return this.#gravarVarios(this.#pontuacoes, [pontuacoes], (p) => `${p.competicao}:${p.rodada}`);
+  }
+
+  async clubes(competicao: string) {
+    return (await this.#clubes.find({ competicao }).toArray()).map((d) => semId(d)!);
+  }
+  salvarClubes(clubes: readonly Clube[]) {
+    return this.#gravarVarios(this.#clubes, clubes, (c) => `${c.competicao}:${c.id}`);
+  }
+
+  async partidas(competicao: string, rodada: number) {
+    return semId(await this.#partidas.findOne({ _id: `${competicao}:${rodada}` }));
+  }
+  salvarPartidas(partidas: PartidasDaRodada) {
+    return this.#gravarVarios(this.#partidas, [partidas], (p) => `${p.competicao}:${p.rodada}`);
   }
 }

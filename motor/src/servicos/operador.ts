@@ -63,6 +63,32 @@ export async function passo(opcoes: {
   const todas = await fonte.partidasDaRodada(mercado.rodada);
   const limite = Math.min(...todas.map(inicioDe)) + JANELA_DA_RODADA_MS;
   const brutas = todas.filter((p) => inicioDe(p) <= limite);
+  // Clubes e tabela da rodada ficam guardados desde antes do primeiro jogo, para as telas.
+  const clubes = new Map<string, { id: string; nome: string; abreviacao: string; escudo: string }>();
+  for (const clube of todas.flatMap((p) => p.participants ?? [])) {
+    clubes.set(String(clube.id), {
+      id: String(clube.id),
+      nome: String(clube.name ?? ''),
+      abreviacao: String(clube.short_code ?? ''),
+      escudo: String(clube.image_path ?? ''),
+    });
+  }
+  await jogo.registrarClubes([...clubes.values()]);
+  const guardarPartidas = (pontuadas: readonly PartidaPontuada[]) =>
+    jogo.registrarPartidas(mercado.rodada, [
+      ...pontuadas.map((p) => ({
+        id: p.id,
+        mandanteId: p.mandanteId,
+        visitanteId: p.visitanteId,
+        golsMandante: p.golsMandante,
+        golsVisitante: p.golsVisitante,
+        inicio: new Date(`${p.inicio.replace(' ', 'T')}Z`).toISOString(),
+        estado: p.estado,
+        encerrada: p.encerrada,
+        semEfeito: p.semEfeito,
+      })),
+    ]);
+
   const base = {
     rodada: mercado.rodada,
     fechouMercado: false,
@@ -80,7 +106,10 @@ export async function passo(opcoes: {
 
   let fechouMercado = false;
   if (mercado.status === 'aberto') {
-    if (agora < primeiraPartida.getTime()) return { ...base, acao: 'aguardando', primeiraPartida, fechamentoApos };
+    if (agora < primeiraPartida.getTime()) {
+      await guardarPartidas(pontuarPartidas(brutas).partidas);
+      return { ...base, acao: 'aguardando', primeiraPartida, fechamentoApos };
+    }
     await jogo.fecharMercado();
     fechouMercado = true;
   }
@@ -92,6 +121,7 @@ export async function passo(opcoes: {
     pontuada.atletas.map((a) => ({ id: a.id, pontos: a.pontuacao, entrouEmCampo: a.entrouEmCampo, scouts: a.scouts })),
     pontuada.completa,
   );
+  await guardarPartidas(pontuada.partidas);
   const resultado = { ...base, fechouMercado, partidas: pontuada.partidas, primeiraPartida, fechamentoApos };
 
   if (pontuada.completa && agora >= fechamentoApos.getTime()) {

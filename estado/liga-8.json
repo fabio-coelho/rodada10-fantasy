@@ -8786,5 +8786,265 @@
   }
  ],
  "escalacoes": [],
- "pontuacoes": []
+ "pontuacoes": [],
+ "clubes": [
+  {
+   "id": "52",
+   "nome": "AFC Bournemouth",
+   "abreviacao": "BOU",
+   "escudo": "https://cdn.sportmonks.com/images/soccer/teams/20/52.png",
+   "competicao": "liga-8:28083"
+  },
+  {
+   "id": "6",
+   "nome": "Tottenham Hotspur",
+   "abreviacao": "TOT",
+   "escudo": "https://cdn.sportmonks.com/images/soccer/teams/6/6.png",
+   "competicao": "liga-8:28083"
+  },
+  {
+   "id": "9",
+   "nome": "Manchester City",
+   "abreviacao": "MCI",
+   "escudo": "https://cdn.sportmonks.com/images/soccer/teams/9/9.png",
+   "competicao": "liga-8:28083"
+  },
+  {
+   "id": "20",
+   "nome": "Newcastle United",
+   "abreviacao": "NEW",
+   "escudo": "https://cdn.sportmonks.com/images/soccer/teams/20/20.png",
+   "competicao": "liga-8:28083"
+  },
+  {
+   "id": "63",
+   "nome": "Nottingham Forest",
+   "abreviacao": "NFO",
+   "escudo": "https://cdn.sportmonks.com/images/soccer/teams/31/63.png",
+   "competicao": "liga-8:28083"
+  },
+  {
+   "id": "14",
+   "nome": "Manchester United",
+   "abreviacao": "MUN",
+   "escudo": "https://cdn.sportmonks.com/images/soccer/teams/14/14.png",
+   "competicao": "liga-8:28083"
+  },
+  {
+   "id": "236",
+   "nome": "Brentford",
+   "abreviacao": "BRE",
+   "escudo": "https://cdn.sportmonks.com/images/soccer/teams/12/236.png",
+   "competicao": "liga-8:28083"
+  },
+  {
+   "id": "116",
+   "nome": "Ipswich Town",
+   "abreviacao": "IPS",
+   "escudo": "https://cdn.sportmonks.com/images/soccer/teams/20/116.png",
+   "competicao": "liga-8:28083"
+  },
+  {
+   "id": "8",
+   "nome": "Liverpool",
+   "abreviacao": "LIV",
+   "escudo": "https://cdn.sportmonks.com/images/soccer/teams/8/8.png",
+   "competicao": "liga-8:28083"
+  },
+  {
+   "id": "22",
+   "nome": "Hull City",
+   "abreviacao": "HUL",
+   "escudo": "https://cdn.sportmonks.com/images/soccer/teams/22/22.png",
+   "competicao": "liga-8:28083"
+  },
+  {
+   "id": "78",
+   "nome": "Brighton & Hove Albion",
+   "abreviacao": "BHA",
+   "escudo": "https://cdn.sportmonks.com/images/soccer/teams/14/78.png",
+   "competicao": "liga-8:28083"
+  },
+  {
+   "id": "11",
+   "nome": "Fulham",
+   "abreviacao": "FUL",
+   "escudo": "https://cdn.sportmonks.com/images/soccer/teams/11/11.png",
+   "competicao": "liga-8:28083"
+  },
+  {
+   "id": "3",
+   "nome": "Sunderland",
+   "abreviacao": "SUN",
+   "escudo": "https://cdn.sportmonks.com/images/soccer/teams/3/3.png",
+   "competicao": "liga-8:28083"
+  },
+  {
+   "id": "13",
+   "nome": "Everton",
+   "abreviacao": "EVE",
+   "escudo": "https://cdn.sportmonks.com/images/soccer/teams/13/13.png",
+   "competicao": "liga-8:28083"
+  },
+  {
+   "id": "19",
+   "nome": "Arsenal",
+   "abreviacao": "ARS",
+   "escudo": "https://cdn.sportmonks.com/images/soccer/teams/19/19.png",
+   "competicao": "liga-8:28083"
+  },
+  {
+   "id": "51",
+   "nome": "Crystal Palace",
+   "abreviacao": "CRY",
+   "escudo": "https://cdn.sportmonks.com/images/soccer/teams/19/51.png",
+   "competicao": "liga-8:28083"
+  },
+  {
+   "id": "18",
+   "nome": "Chelsea",
+   "abreviacao": "CHE",
+   "escudo": "https://cdn.sportmonks.com/images/soccer/teams/18/18.png",
+   "competicao": "liga-8:28083"
+  },
+  {
+   "id": "117",
+   "nome": "Coventry City",
+   "abreviacao": "CVC",
+   "escudo": "https://cdn.sportmonks.com/images/soccer/teams/21/117.png",
+   "competicao": "liga-8:28083"
+  },
+  {
+   "id": "71",
+   "nome": "Leeds United",
+   "abreviacao": "LEE",
+   "escudo": "https://cdn.sportmonks.com/images/soccer/teams/7/71.png",
+   "competicao": "liga-8:28083"
+  },
+  {
+   "id": "15",
+   "nome": "Aston Villa",
+   "abreviacao": "AVL",
+   "escudo": "https://cdn.sportmonks.com/images/soccer/teams/15/15.png",
+   "competicao": "liga-8:28083"
+  }
+ ],
+ "partidas": [
+  {
+   "competicao": "liga-8:28083",
+   "rodada": 17,
+   "partidas": [
+    {
+     "id": "19722034",
+     "mandanteId": "6",
+     "visitanteId": "52",
+     "golsMandante": null,
+     "golsVisitante": null,
+     "inicio": "2026-12-26T15:00:00.000Z",
+     "estado": "NS",
+     "encerrada": false,
+     "semEfeito": false
+    },
+    {
+     "id": "19722035",
+     "mandanteId": "20",
+     "visitanteId": "9",
+     "golsMandante": null,
+     "golsVisitante": null,
+     "inicio": "2026-12-26T20:00:00.000Z",
+     "estado": "NS",
+     "encerrada": false,
+     "semEfeito": false
+    },
+    {
+     "id": "19722036",
+     "mandanteId": "14",
+     "visitanteId": "63",
+     "golsMandante": null,
+     "golsVisitante": null,
+     "inicio": "2026-12-27T16:30:00.000Z",
+     "estado": "NS",
+     "encerrada": false,
+     "semEfeito": false
+    },
+    {
+     "id": "19722037",
+     "mandanteId": "116",
+     "visitanteId": "236",
+     "golsMandante": null,
+     "golsVisitante": null,
+     "inicio": "2026-12-26T15:00:00.000Z",
+     "estado": "NS",
+     "encerrada": false,
+     "semEfeito": false
+    },
+    {
+     "id": "19722038",
+     "mandanteId": "22",
+     "visitanteId": "8",
+     "golsMandante": null,
+     "golsVisitante": null,
+     "inicio": "2026-12-26T17:30:00.000Z",
+     "estado": "NS",
+     "encerrada": false,
+     "semEfeito": false
+    },
+    {
+     "id": "19722039",
+     "mandanteId": "11",
+     "visitanteId": "78",
+     "golsMandante": null,
+     "golsVisitante": null,
+     "inicio": "2026-12-26T15:00:00.000Z",
+     "estado": "NS",
+     "encerrada": false,
+     "semEfeito": false
+    },
+    {
+     "id": "19722040",
+     "mandanteId": "13",
+     "visitanteId": "3",
+     "golsMandante": null,
+     "golsVisitante": null,
+     "inicio": "2026-12-26T15:00:00.000Z",
+     "estado": "NS",
+     "encerrada": false,
+     "semEfeito": false
+    },
+    {
+     "id": "19722041",
+     "mandanteId": "51",
+     "visitanteId": "19",
+     "golsMandante": null,
+     "golsVisitante": null,
+     "inicio": "2026-12-27T19:00:00.000Z",
+     "estado": "NS",
+     "encerrada": false,
+     "semEfeito": false
+    },
+    {
+     "id": "19722042",
+     "mandanteId": "117",
+     "visitanteId": "18",
+     "golsMandante": null,
+     "golsVisitante": null,
+     "inicio": "2026-12-27T14:00:00.000Z",
+     "estado": "NS",
+     "encerrada": false,
+     "semEfeito": false
+    },
+    {
+     "id": "19722043",
+     "mandanteId": "15",
+     "visitanteId": "71",
+     "golsMandante": null,
+     "golsVisitante": null,
+     "inicio": "2026-12-26T12:30:00.000Z",
+     "estado": "NS",
+     "encerrada": false,
+     "semEfeito": false
+    }
+   ]
+  }
+ ]
 }

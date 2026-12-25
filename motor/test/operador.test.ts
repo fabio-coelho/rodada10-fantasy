@@ -53,6 +53,10 @@ test('operador: fecha o mercado, grava parciais e fecha a rodada, guardando tudo
     const antes = await darPasso(inicio - 60_000);
     assert.equal(antes.acao, 'aguardando');
     assert.equal((await jogo.mercado()).status, 'aberto');
+    // A tabela da rodada e os clubes já ficam guardados antes do primeiro jogo.
+    assert.deepEqual((await jogo.partidas(5)).map((p) => [p.estado, p.semEfeito]), [['POSTPONED', true], ['INPLAY_2ND_HALF', false]]);
+    assert.deepEqual((await jogo.clubes()).map((c) => c.nome).sort(), ['Arsenal', 'Manchester United']);
+    assert.equal(await armazenamento.gravar(), false); // nada mudou desde a última gravação
 
     const noInicio = await darPasso(inicio + 60_000);
     assert.equal(noInicio.acao, 'parciais');
@@ -76,6 +80,8 @@ test('operador: fecha o mercado, grava parciais e fecha a rodada, guardando tudo
     const final = await jogo.pontuacaoDoTime(time.id, 5);
     assert.equal(final.definitiva, true);
     assert.equal(final.total, parcial.total);
+    assert.deepEqual((await jogo.partidas(5)).map((p) => [p.golsMandante, p.golsVisitante, p.encerrada]), [[3, 2, false], [3, 2, true]]);
+    assert.equal((await jogo.ranking()).times[0].pontosTotais, final.total);
     assert.notEqual((await jogo.time(time.id)).patrimonio, 100);
 
     // O estreante entra no mercado da rodada seguinte, com um jogo e preço de entrada.

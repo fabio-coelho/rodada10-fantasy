@@ -11,6 +11,9 @@ import { ErroDeJogo, type CodigoDeErro, type Jogo } from '../servicos/jogo.ts';
  *   GET  /mercado/status
  *   GET  /atletas/mercado
  *   GET  /atletas/pontuados            (rodada em andamento ou ?rodada=N)
+ *   GET  /clubes
+ *   GET  /partidas                     (rodada do mercado ou ?rodada=N)
+ *   GET  /ranking                      (rodada em andamento ou última fechada, ou ?rodada=N)
  *   POST /times                        { dono, nome }
  *   GET  /times/:id
  *   PUT  /times/:id/escalacao          { esquema, titulares, capitao_id, reservas?, reserva_de_luxo_id? }
@@ -93,6 +96,15 @@ const listaDeIds = (valor: unknown, campo: string): string[] => {
   return valor.map((v) => texto(typeof v === 'number' ? String(v) : v, campo));
 };
 
+/** O parâmetro ?rodada=N, ou null se não veio. */
+function rodadaDaConsulta(url: URL): number | null {
+  const pedida = url.searchParams.get('rodada');
+  if (pedida === null) return null;
+  const rodada = Number(pedida);
+  if (!Number.isInteger(rodada) || rodada < 1) throw new ErroHttp(400, 'campo_invalido: rodada');
+  return rodada;
+}
+
 async function rotear(jogo: Jogo, metodo: string, url: URL, req: IncomingMessage): Promise<[number, unknown]> {
   const partes = url.pathname.split('/').filter(Boolean).map(decodeURIComponent);
   const rota = `${metodo} /${partes.map((p, i) => (partes[0] === 'times' && (i === 1 || i === 3) ? ':x' : p)).join('/')}`;
@@ -107,9 +119,7 @@ async function rotear(jogo: Jogo, metodo: string, url: URL, req: IncomingMessage
       return [200, { rodada_atual: mercado.rodada, atletas: (await jogo.atletas()).map(atletaDoMercado) }];
     }
     case 'GET /atletas/pontuados': {
-      const pedida = url.searchParams.get('rodada');
-      const rodada = pedida === null ? (await jogo.mercado()).rodada : Number(pedida);
-      if (!Number.isInteger(rodada) || rodada < 1) throw new ErroHttp(400, 'campo_invalido: rodada');
+      const rodada = rodadaDaConsulta(url) ?? (await jogo.mercado()).rodada;
       const pontuacoes = await jogo.pontuacoes(rodada);
       return [
         200,
@@ -123,6 +133,50 @@ async function rotear(jogo: Jogo, metodo: string, url: URL, req: IncomingMessage
               { pontuacao: a.pontos, entrou_em_campo: a.entrouEmCampo, scout: a.scouts ?? {} },
             ]),
           ),
+        },
+      ];
+    }
+    case 'GET /clubes':
+      return [
+        200,
+        { clubes: Object.fromEntries((await jogo.clubes()).map((c) => [c.id, { id: c.id, nome: c.nome, abreviacao: c.abreviacao, escudo: c.escudo }])) },
+      ];
+    case 'GET /partidas': {
+      const rodada = rodadaDaConsulta(url) ?? (await jogo.mercado()).rodada;
+      return [
+        200,
+        {
+          rodada,
+          partidas: (await jogo.partidas(rodada)).map((p) => ({
+            partida_id: p.id,
+            clube_casa_id: p.mandanteId,
+            clube_visitante_id: p.visitanteId,
+            placar_oficial_mandante: p.golsMandante,
+            placar_oficial_visitante: p.golsVisitante,
+            partida_data: p.inicio,
+            status: p.estado,
+            encerrada: p.encerrada,
+            valida: !p.semEfeito,
+          })),
+        },
+      ];
+    }
+    case 'GET /ranking': {
+      const ranking = await jogo.ranking(rodadaDaConsulta(url) ?? undefined);
+      return [
+        200,
+        {
+          rodada: ranking.rodada,
+          definitiva: ranking.definitiva,
+          times: ranking.times.map((t, i) => ({
+            posicao: i + 1,
+            time_id: t.timeId,
+            nome: t.nome,
+            dono: t.dono,
+            pontos_rodada: t.pontosDaRodada,
+            pontos_total: t.pontosTotais,
+            patrimonio: t.patrimonio,
+          })),
         },
       ];
     }

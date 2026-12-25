@@ -67,6 +67,8 @@ test('API: uma rodada inteira pelo HTTP', async () => {
   assert.equal(tarde.json.erro, 'mercado_fechado');
 
   await jogo.registrarPontuacoes(IDS.map((i) => ({ id: i, pontos: 2, entrouEmCampo: true, scouts: { DS: 1 } })), false);
+  const rankingParcial = await chamar('GET', '/ranking');
+  assert.deepEqual([rankingParcial.json.definitiva, rankingParcial.json.times[0].pontos_rodada, rankingParcial.json.times[0].pontos_total], [false, 25, 25]);
   const parcial = await chamar('GET', `/times/${id}/rodadas/1`);
   assert.equal(parcial.json.total, 11 * 2 + 3); // 11 a 2 pontos e o capitão a 3
   assert.equal(parcial.json.definitiva, false);
@@ -80,6 +82,30 @@ test('API: uma rodada inteira pelo HTTP', async () => {
   assert.equal(final.json.total, 25);
   assert.equal(final.json.definitiva, true);
   assert.equal((await chamar('GET', '/atletas/pontuados?rodada=1')).json.definitiva, true);
+
+  // Ranking: a rodada fechada entra no acumulado do time.
+  const outro = await chamar('POST', '/times', { dono: 'usuario-2', nome: 'Sem escalação' });
+  const ranking = await chamar('GET', '/ranking');
+  assert.equal(ranking.json.rodada, 1);
+  assert.equal(ranking.json.definitiva, true);
+  assert.deepEqual(ranking.json.times.map((t: any) => [t.posicao, t.time_id, t.pontos_rodada, t.pontos_total]), [
+    [1, id, 25, 25],
+    [2, outro.json.time_id, null, 0],
+  ]);
+
+  await jogo.registrarClubes([{ id: 'c1', nome: 'Clube Um', abreviacao: 'CL1', escudo: 'https://exemplo/c1.png' }]);
+  assert.deepEqual((await chamar('GET', '/clubes')).json.clubes.c1, { id: 'c1', nome: 'Clube Um', abreviacao: 'CL1', escudo: 'https://exemplo/c1.png' });
+  await jogo.registrarPartidas(2, [
+    { id: 'p1', mandanteId: 'c1', visitanteId: 'c2', golsMandante: null, golsVisitante: null, inicio: '2027-01-30T19:00:00.000Z', estado: 'NS', encerrada: false, semEfeito: false },
+  ]);
+  assert.deepEqual((await chamar('GET', '/partidas')).json, {
+    rodada: 2,
+    partidas: [{
+      partida_id: 'p1', clube_casa_id: 'c1', clube_visitante_id: 'c2', placar_oficial_mandante: null, placar_oficial_visitante: null,
+      partida_data: '2027-01-30T19:00:00.000Z', status: 'NS', encerrada: false, valida: true,
+    }],
+  });
+  assert.deepEqual((await chamar('GET', '/partidas?rodada=9')).json.partidas, []);
   assert.deepEqual((await chamar('GET', '/mercado/status')).json, { rodada_atual: 2, status_mercado: 1, status: 'aberto' });
 });
 

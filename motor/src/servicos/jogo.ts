@@ -2,9 +2,11 @@ import { randomUUID } from 'node:crypto';
 import type {
   Armazenamento,
   AtletaDoMercado,
+  Clube,
   EscalacaoDaRodada,
   EscalacaoSalva,
   Mercado,
+  PartidaSalva,
   PontuacaoDoAtleta,
   PontuacoesDaRodada,
   Time,
@@ -48,6 +50,17 @@ export interface AtletaInicial {
 
 export interface AtletaComPontuacao extends PontuacaoDoAtleta {
   id: string;
+}
+
+export interface LinhaDoRanking {
+  timeId: string;
+  nome: string;
+  dono: string;
+  patrimonio: number;
+  /** Pontos na rodada consultada; null se o time não estava escalado nela. */
+  pontosDaRodada: number | null;
+  /** Rodadas fechadas, mais a parcial da rodada consultada se ela ainda está em andamento. */
+  pontosTotais: number;
 }
 
 /**
@@ -204,6 +217,53 @@ export class Jogo {
     });
   }
 
+  clubes(): Promise<Clube[]> {
+    return this.#arm.clubes(this.competicao);
+  }
+
+  /** Cadastra ou atualiza clubes (nome, abreviação, escudo). */
+  registrarClubes(clubes: readonly Omit<Clube, 'competicao'>[]): Promise<void> {
+    return this.#arm.salvarClubes(clubes.map((c) => ({ ...c, competicao: this.competicao })));
+  }
+
+  async partidas(rodada: number): Promise<PartidaSalva[]> {
+    return (await this.#arm.partidas(this.competicao, rodada))?.partidas ?? [];
+  }
+
+  /** Grava a tabela de partidas de uma rodada: horários antes, placares durante e depois. */
+  registrarPartidas(rodada: number, partidas: readonly PartidaSalva[]): Promise<void> {
+    return this.#arm.salvarPartidas({ competicao: this.competicao, rodada, partidas: [...partidas] });
+  }
+
+  /**
+   * Classificação dos times. Sem rodada informada, vale a rodada em andamento
+   * (mercado fechado) ou a última fechada (mercado aberto).
+   */
+  async ranking(rodadaPedida?: number): Promise<{ rodada: number; definitiva: boolean; times: LinhaDoRanking[] }> {
+    const mercado = await this.mercado();
+    const rodada = rodadaPedida ?? (mercado.status === 'fechado' ? mercado.rodada : mercado.rodada - 1);
+    const congeladas = new Map((await this.#arm.escalacoesDaRodada(this.competicao, rodada)).map((c) => [c.timeId, c]));
+    const pontuacoes = await this.#arm.pontuacoes(this.competicao, rodada);
+    const definitiva = pontuacoes?.definitiva === true;
+    const desempenho = desempenhos(pontuacoes?.atletas ?? {});
+    const times = (await this.#arm.times(this.competicao)).map((time) => {
+      const congelada = congeladas.get(time.id);
+      const pontosDaRodada = congelada ? (congelada.pontuacao ?? pontuarTime(congelada.escalacao, desempenho)).total : null;
+      // A rodada em andamento ainda não entrou no acumulado do time.
+      const parcial = time.rodadaAplicada < rodada ? (pontosDaRodada ?? 0) : 0;
+      return {
+        timeId: time.id,
+        nome: time.nome,
+        dono: time.dono,
+        patrimonio: time.patrimonio,
+        pontosDaRodada,
+        pontosTotais: arredondar((time.pontos ?? 0) + parcial),
+      };
+    });
+    times.sort((a, b) => b.pontosTotais - a.pontosTotais || (b.pontosDaRodada ?? 0) - (a.pontosDaRodada ?? 0) || a.nome.localeCompare(b.nome));
+    return { rodada, definitiva, times };
+  }
+
   /** Pontuações dos atletas numa rodada, ou null se ainda não há nenhuma. */
   pontuacoes(rodada: number): Promise<PontuacoesDaRodada | null> {
     return this.#arm.pontuacoes(this.competicao, rodada);
@@ -262,13 +322,15 @@ export class Jogo {
     }
     await this.#arm.salvarAtletas(alterados);
 
-    // 3. Patrimônio: cada time ganha ou perde a variação dos titulares que escalou.
+    // 3. Patrimônio e pontos: cada time ganha ou perde a variação dos titulares que escalou.
     const variacao = new Map(atletas.map((a) => [a.id, a.rodadaAplicada === rodada ? a.variacao : 0]));
     const titularesPorTime = new Map(congeladas.map((c) => [c.timeId, c.escalacao.titulares.map((t) => t.id)]));
+    const pontosPorTime = new Map(congeladas.map((c) => [c.timeId, c.pontuacao?.total ?? 0]));
     const times = (await this.#arm.times(this.competicao)).filter((time) => time.rodadaAplicada < rodada);
     for (const time of times) {
       const ganho = (titularesPorTime.get(time.id) ?? []).reduce((soma, id) => soma + (variacao.get(id) ?? 0), 0);
       time.patrimonio = arredondar(time.patrimonio + ganho);
+      time.pontos = arredondar((time.pontos ?? 0) + (pontosPorTime.get(time.id) ?? 0));
       time.rodadaAplicada = rodada;
     }
     await this.#arm.salvarTimes(times);
