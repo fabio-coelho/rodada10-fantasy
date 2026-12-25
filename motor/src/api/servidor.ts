@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { ETIQUETAS_DE_TIME, type AtletaDoMercado, type EtiquetaDeTime, type Time } from '../armazenamento/armazenamento.ts';
@@ -8,7 +9,9 @@ import { ErroDeJogo, type CodigoDeErro, type Jogo } from '../servicos/jogo.ts';
 
 /**
  * API HTTP do motor, para ser chamada pelo servidor do Rodada10 (não pelo
- * navegador): não tem autenticação própria e confia no "dono" informado.
+ * navegador): confia no "dono" informado. Com uma chave configurada, toda
+ * chamada precisa trazer "Authorization: Bearer <chave>"; sem chave, só deve
+ * ser exposta na própria máquina.
  * Os nomes dos campos seguem o formato que o site já consumia.
  *
  *   GET  /mercado/status
@@ -301,13 +304,21 @@ async function rotear(jogo: Jogo, metodo: string, url: URL, req: IncomingMessage
   }
 }
 
-export function criarServidor(jogo: Jogo, opcoes: { paginaDeTeste?: string } = {}): Server {
+export function criarServidor(jogo: Jogo, opcoes: { paginaDeTeste?: string; chave?: string } = {}): Server {
+  // Comparação em tempo constante, sobre o resumo, para a chave não vazar pelo tempo de resposta.
+  const resumo = (valor: string) => createHash('sha256').update(valor).digest();
+  const esperado = opcoes.chave ? resumo(`Bearer ${opcoes.chave}`) : null;
   return createServer(async (req, res) => {
     // A tela de teste, se configurada, é servida na raiz. Lida do disco a cada pedido, para facilitar ajustes.
     if (opcoes.paginaDeTeste && req.method === 'GET' && (req.url === '/' || req.url?.startsWith('/?'))) {
       const pagina = await readFile(opcoes.paginaDeTeste).catch(() => null);
       res.writeHead(pagina ? 200 : 404, { 'content-type': 'text/html; charset=utf-8', 'cache-control': 'no-store' });
       res.end(pagina ?? 'Tela de teste não encontrada.');
+      return;
+    }
+    if (esperado && !timingSafeEqual(resumo(req.headers.authorization ?? ''), esperado)) {
+      res.writeHead(401, { 'content-type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ erro: 'nao_autorizado' }));
       return;
     }
     let status = 500;

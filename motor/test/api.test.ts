@@ -156,3 +156,17 @@ test('API: erros de entrada', async () => {
   const semJson = await fetch(base + '/times', { method: 'POST', body: 'isto não é json' });
   assert.equal(semJson.status, 400);
 });
+
+test('API com chave: só responde a quem traz a chave no cabeçalho', async () => {
+  const protegido = criarServidor(jogo, { chave: 'chave-de-teste-com-mais-de-20' });
+  await new Promise<void>((pronto) => protegido.listen(0, '127.0.0.1', pronto));
+  const endereco = `http://127.0.0.1:${(protegido.address() as { port: number }).port}/mercado/status`;
+  try {
+    const sem = await fetch(endereco);
+    assert.deepEqual([sem.status, await sem.json()], [401, { erro: 'nao_autorizado' }]);
+    assert.equal((await fetch(endereco, { headers: { authorization: 'Bearer chave-errada' } })).status, 401);
+    assert.equal((await fetch(endereco, { headers: { authorization: 'Bearer chave-de-teste-com-mais-de-20' } })).status, 200);
+  } finally {
+    await new Promise((fim) => protegido.close(fim));
+  }
+});

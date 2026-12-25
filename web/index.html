@@ -171,7 +171,7 @@
   <section id="aba-ranking" class="cartao oculto">
     <h2 id="titulo-ranking">Meus times</h2>
     <p class="aviso">Comparação entre os seus times. O ranking de cada torneio fica no próprio torneio, com os times inscritos nele.</p>
-    <table><thead><tr><th class="n">#</th><th>Time</th><th>Etiqueta</th><th class="n">Pontos na rodada</th><th class="n">Total</th><th class="n">Patrimônio</th><th></th></tr></thead><tbody id="ranking"></tbody></table>
+    <table><thead><tr><th class="n">#</th><th>Time</th><th>Etiqueta</th><th>Escalação</th><th class="n">Pontos na rodada</th><th class="n">Total</th><th class="n">Patrimônio</th><th></th></tr></thead><tbody id="ranking"></tbody></table>
   </section>
   <section id="aba-partidas" class="cartao oculto">
     <h2 id="titulo-partidas">Partidas</h2>
@@ -211,9 +211,19 @@ if (!dono) { dono = crypto.randomUUID(); localStorage.setItem('r10_dono', dono);
 const estado = { mercado: null, atletas: [], porId: new Map(), clubes: {}, esquemas: {}, times: [], time: null,
   edicao: { esquema: '4-4-2', titulares: [], reservas: [], luxo: null, capitao: null }, filtroPosicao: 0, aba: 'escalacao' };
 
+// Chave de acesso do teste: chega uma vez pelo endereço (?chave=...), fica guardada no navegador e sai do endereço.
+const chaveDoEndereco = new URLSearchParams(location.search).get('chave');
+if (chaveDoEndereco) {
+  localStorage.setItem('r10_chave', chaveDoEndereco);
+  const limpo = new URL(location.href);
+  limpo.searchParams.delete('chave');
+  history.replaceState(null, '', limpo);
+}
+const chave = localStorage.getItem('r10_chave');
 async function api(metodo, caminho, corpo) {
-  const resposta = await fetch(caminho, { method: metodo, headers: { 'content-type': 'application/json' }, body: corpo ? JSON.stringify(corpo) : undefined });
+  const resposta = await fetch(caminho, { method: metodo, headers: { 'content-type': 'application/json', ...(chave ? { authorization: `Bearer ${chave}` } : {}) }, body: corpo ? JSON.stringify(corpo) : undefined });
   const json = await resposta.json();
+  if (resposta.status === 401) throw new Error('Acesso não autorizado: abra a tela pelo link de teste que você recebeu.');
   if (!resposta.ok) throw Object.assign(new Error(json.erro ?? 'erro'), { detalhes: json.detalhes ?? [], status: resposta.status });
   return json;
 }
@@ -443,11 +453,14 @@ async function desenharParciais() {
 }
 
 async function desenharRanking() {
-  const r = await api('GET', `/ranking?dono=${encodeURIComponent(dono)}`);
+  const [r, meus] = await Promise.all([api('GET', `/ranking?dono=${encodeURIComponent(dono)}`), api('GET', `/times?dono=${encodeURIComponent(dono)}`)]);
+  // Escalação salva é sempre completa e válida: o motor recusa as demais.
+  const escalados = new Set(meus.times.filter((t) => t.escalacao).map((t) => t.time_id));
+  const situacaoDe = (id) => escalados.has(id) ? '<span class="etiqueta" style="background:var(--marca-clara);color:var(--marca)">✓ Escalado</span>' : '<span class="etiqueta" style="background:#fbe4e2;color:var(--alerta)">Não escalado</span>';
   // Antes de a primeira rodada do jogo começar, ninguém tem pontos: o título não cita rodada.
   const semRodada = r.times.every((t) => t.pontos_rodada === null);
   $('titulo-ranking').textContent = semRodada ? 'Meus times' : `Meus times, rodada ${r.rodada}${r.definitiva ? '' : ' (parcial)'}`;
-  $('ranking').innerHTML = r.times.map((t) => `<tr${t.time_id === estado.time?.time_id ? ' style="background:var(--marca-clara)"' : ''}><td class="n">${t.posicao}</td><td>${texto(t.nome)}</td><td>${t.etiqueta ? `<span class="etiqueta">${ETIQUETAS[t.etiqueta]}</span>` : ''}</td><td class="n">${t.pontos_rodada === null ? '–' : moeda(t.pontos_rodada)}</td><td class="n"><b>${moeda(t.pontos_total)}</b></td><td class="n">${moeda(t.patrimonio)}</td><td style="white-space:nowrap"><button class="mini" data-abrir-time="${texto(t.time_id)}" data-ir="escalacao">Escalar</button> <button class="mini" data-abrir-time="${texto(t.time_id)}" data-ir="parciais">Pontuação</button></td></tr>`).join('') || '<tr><td colspan="7" class="aviso">Nenhum time ainda.</td></tr>';
+  $('ranking').innerHTML = r.times.map((t) => `<tr${t.time_id === estado.time?.time_id ? ' style="background:var(--marca-clara)"' : ''}><td class="n">${t.posicao}</td><td>${texto(t.nome)}</td><td>${t.etiqueta ? `<span class="etiqueta">${ETIQUETAS[t.etiqueta]}</span>` : ''}</td><td>${situacaoDe(t.time_id)}</td><td class="n">${t.pontos_rodada === null ? '–' : moeda(t.pontos_rodada)}</td><td class="n"><b>${moeda(t.pontos_total)}</b></td><td class="n">${moeda(t.patrimonio)}</td><td style="white-space:nowrap"><button class="mini" data-abrir-time="${texto(t.time_id)}" data-ir="escalacao">Escalar</button> <button class="mini" data-abrir-time="${texto(t.time_id)}" data-ir="parciais">Pontuação</button> <button class="mini" data-abrir-time="${texto(t.time_id)}" data-ir="editar" title="Mudar o nome ou a etiqueta">Editar</button></td></tr>`).join('') || '<tr><td colspan="8" class="aviso">Nenhum time ainda.</td></tr>';
 }
 
 async function desenharPartidas() {
@@ -488,6 +501,7 @@ document.addEventListener('click', (evento) => {
     usarTime(estado.times.find((t) => t.time_id === d.abrirTime));
     localStorage.setItem('r10_time', estado.time.time_id);
     desenharSituacao();
+    if (d.ir === 'editar') return editarTime().then(desenharSituacao).catch((erro) => alert(explicar(erro)));
     return abrirAba(d.ir);
   }
   if (d.rodada) { estado.rodadaVista = Number(d.rodada); return desenharParciais(); }

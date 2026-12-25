@@ -6,7 +6,13 @@
  *
  * --competicao    competição, no formato liga-<id>:<temporada>. Obrigatório.
  * --banco         banco no MongoDB (MONGO_URL). Padrão: rodada10_fantasy
- * --porta         porta da API, só em 127.0.0.1. Padrão: 3010
+ * --porta         porta da API. Padrão: 3010
+ * --endereco      endereço em que a API escuta. Padrão: 127.0.0.1 (só a própria máquina).
+ *                 Para expor na rede (0.0.0.0) é obrigatório definir a chave.
+ *
+ * R10_CHAVE_API (variável de ambiente ou .env): chave exigida em toda chamada da API,
+ * no cabeçalho "Authorization: Bearer <chave>". A tela de teste a recebe pelo
+ * endereço, uma vez: http://servidor:3010/?chave=<chave>
  * --intervalo     minutos entre dois passos da tarefa da rodada. Padrão: 2
  * --espera-horas  horas entre o fim da última partida e o fechamento. Padrão: 12
  */
@@ -27,20 +33,25 @@ const { values: opcoes } = parseArgs({
     competicao: { type: 'string' },
     banco: { type: 'string', default: 'rodada10_fantasy' },
     porta: { type: 'string', default: '3010' },
+    endereco: { type: 'string', default: '127.0.0.1' },
     intervalo: { type: 'string', default: '2' },
     'espera-horas': { type: 'string', default: '12' },
   },
 });
 if (!opcoes.competicao?.includes(':')) throw new Error('Informe --competicao, no formato liga-<id>:<temporada>.');
+const chave = process.env.R10_CHAVE_API || undefined;
+const soLocal = ['127.0.0.1', 'localhost', '::1'].includes(opcoes.endereco);
+if (!soLocal && !chave) throw new Error('Para expor a API fora da própria máquina, defina R10_CHAVE_API.');
+if (chave && chave.length < 20) throw new Error('R10_CHAVE_API precisa ter pelo menos 20 caracteres.');
 
 const armazenamento = await ArmazenamentoMongo.conectar(process.env.MONGO_URL ?? 'mongodb://localhost:27017', opcoes.banco);
 const jogo = new Jogo(armazenamento, opcoes.competicao);
 const fonte = fonteSportmonks(new ClienteSportmonks(process.env.SPORTMONKS_TOKEN ?? ''), opcoes.competicao.split(':')[1]);
 const agora = () => new Date().toLocaleString('pt-BR', { timeZone: 'America/Sao_Paulo' });
 
-const servidor = criarServidor(jogo, { paginaDeTeste: path.resolve(import.meta.dirname, '..', '..', 'web', 'index.html') });
-servidor.listen(Number(opcoes.porta), '127.0.0.1', () => {
-  console.log(`${agora()}  API em http://127.0.0.1:${opcoes.porta} (banco ${opcoes.banco}, competição ${opcoes.competicao})`);
+const servidor = criarServidor(jogo, { paginaDeTeste: path.resolve(import.meta.dirname, '..', '..', 'web', 'index.html'), ...(chave ? { chave } : {}) });
+servidor.listen(Number(opcoes.porta), opcoes.endereco, () => {
+  console.log(`${agora()}  API em http://${opcoes.endereco}:${opcoes.porta} (banco ${opcoes.banco}, competição ${opcoes.competicao}, ${chave ? 'com chave' : 'sem chave'})`);
 });
 
 // Um passo de cada vez: o seguinte só é marcado quando o anterior termina.
