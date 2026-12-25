@@ -303,6 +303,13 @@ function desenharMercado() {
     : vagasLivres(a.posicao_id) > 0 ? (a.preco_num > saldo + 0.004 ? 'sem saldo' : '')
     : !cabeNoBanco(a.posicao_id) ? 'sem vaga' : a.preco_num > tetoDoReserva(a.posicao_id) + 0.004 ? 'caro para o banco' : '';
   const soQuemCabe = $('so-quem-cabe').checked;
+  // Filtros em uso, por extenso, para a mensagem de lista vazia dizer o que está restringindo.
+  const filtrosAtivos = [
+    estado.filtroPosicao ? `posição ${SIGLA[estado.filtroPosicao]}` : '',
+    clubeId ? `clube ${clube(clubeId).nome}` : '',
+    situacao ? `situação "${$('filtro-status').selectedOptions[0].textContent}"` : '',
+    nome ? `busca "${texto(nome)}"` : '',
+  ].filter(Boolean);
   const dosFiltros = estado.atletas
     .filter((a) => (!estado.filtroPosicao || a.posicao_id === estado.filtroPosicao) && (!clubeId || a.clube_id === clubeId) && (!nome || a.apelido.toLowerCase().includes(nome)) && (!situacao || (situacao === 'ok' ? !a.status : a.status === situacao)));
   const cabem = soQuemCabe ? dosFiltros.filter((a) => !motivoDe(a)) : dosFiltros;
@@ -317,7 +324,7 @@ function desenharMercado() {
     const variacao = a.variacao_num ? `<span class="${a.variacao_num > 0 ? 'alta' : 'baixa'}">${a.variacao_num > 0 ? '+' : ''}${moeda(a.variacao_num)}</span>` : '–';
     const botao = motivo ? `<span class="etiqueta">${motivo}</span>` : titular ? `<button class="mini" data-escalar="${texto(a.atleta_id)}">Escalar</button>` : `<button class="mini" data-reservar="${texto(a.atleta_id)}">Banco</button>`;
     return `<tr class="${a.inativo ? 'fora' : ''}"><td><span class="pos">${SIGLA[a.posicao_id]}</span>${texto(a.apelido)}${desfalque(a)}</td><td>${escudo(a.clube_id)}${texto(clube(a.clube_id).abreviacao)}</td><td class="n">${moeda(a.preco_num)}</td><td class="n">${variacao}</td><td class="n">${moeda(a.media_num)}</td><td class="n">${moeda(a.pontos_num)}</td><td class="n">${moeda(a.minimo_para_valorizar)}</td><td class="n">${a.jogos_num}</td><td>${botao}</td></tr>`;
-  }).join('') + (ocultos ? `<tr><td colspan="9" class="aviso" style="white-space:normal">${lista.length ? '' : 'Nenhum atleta cabe no time com esses filtros. '}${ocultos} ${ocultos === 1 ? 'atleta oculto' : 'atletas ocultos'} por não caber no time agora (posição já preenchida, sem saldo ou já escalado). <button class="mini" data-mostrar-todos="1">Mostrar todos</button></td></tr>` : lista.length ? '' : '<tr><td colspan="9" class="aviso">Nenhum atleta com esses filtros.</td></tr>');
+  }).join('') + (ocultos ? `<tr><td colspan="9" class="aviso" style="white-space:normal">${lista.length ? '' : 'Nenhum atleta cabe no time com esses filtros. '}${ocultos} ${ocultos === 1 ? 'atleta oculto' : 'atletas ocultos'} por não caber no time agora (posição já preenchida, sem saldo ou já escalado). <button class="mini" data-mostrar-todos="1">Mostrar todos</button></td></tr>` : lista.length ? '' : `<tr><td colspan="9" class="aviso" style="white-space:normal">Nenhum atleta com estes filtros: ${filtrosAtivos.join(', ') || 'nenhum'}. <button class="mini" data-limpar-filtros="1">Limpar filtros</button></td></tr>`);
   $('filtro-posicao').innerHTML = [[0, 'Todos'], ...POSICOES.map(([id]) => [id, SIGLA[id]])].map(([id, rotulo]) => `<button data-posicao="${id}" class="${estado.filtroPosicao === id ? 'ativa' : ''}">${rotulo}</button>`).join('');
 }
 
@@ -474,6 +481,11 @@ document.addEventListener('click', (evento) => {
   }
   if (d.rodada) { estado.rodadaVista = Number(d.rodada); return desenharParciais(); }
   if (d.posicao !== undefined) { estado.filtroPosicao = Number(d.posicao); return desenharMercado(); }
+  if (d.limparFiltros) {
+    estado.filtroPosicao = 0;
+    for (const id of ['filtro-clube', 'filtro-status', 'filtro-nome']) $(id).value = '';
+    return desenharMercado();
+  }
   if (d.mostrarTodos) { $('so-quem-cabe').checked = false; return desenharMercado(); }
   if (d.filtrar) { estado.filtroPosicao = Number(d.filtrar); return desenharMercado(); }
   if (d.escalar) { e.titulares.push(d.escalar); avisar(''); return redesenhar(); }

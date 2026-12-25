@@ -14,7 +14,8 @@
     "servidor": "node motor/scripts/servidor.ts",
     "operar": "node motor/scripts/operar.ts",
     "tipos": "tsc",
-    "servico": "node motor/scripts/servico.ts"
+    "servico": "node motor/scripts/servico.ts",
+    "abrir-temporada": "node motor/scripts/abrir-temporada.ts"
   },
   "dependencies": {
     "mongodb": "^8.0.0"
