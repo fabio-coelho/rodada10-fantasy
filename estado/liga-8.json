@@ -544,7 +544,12 @@
    "somaDePontos": 40.08,
    "media": 6.68,
    "ultimaPontuacao": 0,
-   "rodadaAplicada": 16
+   "rodadaAplicada": 16,
+   "status": {
+    "tipo": "lesionado",
+    "motivo": "Hamstring Injury",
+    "ate": null
+   }
   },
   {
    "competicao": "liga-8:28083",
@@ -824,7 +829,12 @@
    "somaDePontos": 63.96,
    "media": 5.33,
    "ultimaPontuacao": 13.6,
-   "rodadaAplicada": 16
+   "rodadaAplicada": 16,
+   "status": {
+    "tipo": "lesionado",
+    "motivo": "Thigh Problems",
+    "ate": "2027-01-02"
+   }
   },
   {
    "competicao": "liga-8:28083",
@@ -1342,7 +1352,12 @@
    "somaDePontos": 52.91,
    "media": 4.81,
    "ultimaPontuacao": 9.8,
-   "rodadaAplicada": 16
+   "rodadaAplicada": 16,
+   "status": {
+    "tipo": "lesionado",
+    "motivo": "Groin Injury",
+    "ate": "2027-02-05"
+   }
   },
   {
    "competicao": "liga-8:28083",
@@ -1538,7 +1553,12 @@
    "somaDePontos": 74.06,
    "media": 5.29,
    "ultimaPontuacao": 0,
-   "rodadaAplicada": 16
+   "rodadaAplicada": 16,
+   "status": {
+    "tipo": "lesionado",
+    "motivo": "Ankle Injury",
+    "ate": "2027-01-21"
+   }
   },
   {
    "competicao": "liga-8:28083",
@@ -1790,7 +1810,12 @@
    "somaDePontos": 50.1,
    "media": 5.01,
    "ultimaPontuacao": 0.6,
-   "rodadaAplicada": 16
+   "rodadaAplicada": 16,
+   "status": {
+    "tipo": "lesionado",
+    "motivo": "Hip Injury",
+    "ate": null
+   }
   },
   {
    "competicao": "liga-8:28083",
@@ -2154,7 +2179,12 @@
    "somaDePontos": 41.31,
    "media": 4.59,
    "ultimaPontuacao": 1.7,
-   "rodadaAplicada": 16
+   "rodadaAplicada": 16,
+   "status": {
+    "tipo": "lesionado",
+    "motivo": "Muscle Injury",
+    "ate": null
+   }
   },
   {
    "competicao": "liga-8:28083",
@@ -2728,7 +2758,12 @@
    "somaDePontos": 65.1,
    "media": 4.34,
    "ultimaPontuacao": -3.1,
-   "rodadaAplicada": 16
+   "rodadaAplicada": 16,
+   "status": {
+    "tipo": "suspenso",
+    "motivo": "Indirect Card Suspension",
+    "ate": "2026-12-27"
+   }
   },
   {
    "competicao": "liga-8:28083",
@@ -3008,7 +3043,12 @@
    "somaDePontos": 39.1,
    "media": 3.91,
    "ultimaPontuacao": 0,
-   "rodadaAplicada": 16
+   "rodadaAplicada": 16,
+   "status": {
+    "tipo": "lesionado",
+    "motivo": "Knee Injury",
+    "ate": null
+   }
   },
   {
    "competicao": "liga-8:28083",
@@ -3764,7 +3804,12 @@
    "somaDePontos": 18.48,
    "media": 3.08,
    "ultimaPontuacao": 3,
-   "rodadaAplicada": 16
+   "rodadaAplicada": 16,
+   "status": {
+    "tipo": "lesionado",
+    "motivo": "Calf Injury",
+    "ate": null
+   }
   },
   {
    "competicao": "liga-8:28083",
@@ -3778,7 +3823,12 @@
    "somaDePontos": 24.3,
    "media": 2.7,
    "ultimaPontuacao": 8.8,
-   "rodadaAplicada": 16
+   "rodadaAplicada": 16,
+   "status": {
+    "tipo": "lesionado",
+    "motivo": "Ankle Injury",
+    "ate": "2027-01-04"
+   }
   },
   {
    "competicao": "liga-8:28083",
@@ -3960,7 +4010,12 @@
    "somaDePontos": 29.7,
    "media": 2.97,
    "ultimaPontuacao": 1.7,
-   "rodadaAplicada": 16
+   "rodadaAplicada": 16,
+   "status": {
+    "tipo": "lesionado",
+    "motivo": "Hamstring Injury",
+    "ate": "2027-01-03"
+   }
   },
   {
    "competicao": "liga-8:28083",
@@ -4282,7 +4337,12 @@
    "somaDePontos": 31.57,
    "media": 2.87,
    "ultimaPontuacao": 0,
-   "rodadaAplicada": 16
+   "rodadaAplicada": 16,
+   "status": {
+    "tipo": "lesionado",
+    "motivo": "Knee Problems",
+    "ate": "2026-12-28"
+   }
   },
   {
    "competicao": "liga-8:28083",
@@ -4324,7 +4384,12 @@
    "somaDePontos": 46.24,
    "media": 2.89,
    "ultimaPontuacao": -0.5,
-   "rodadaAplicada": 16
+   "rodadaAplicada": 16,
+   "status": {
+    "tipo": "suspenso",
+    "motivo": "Yellow Card Suspension",
+    "ate": "2026-12-27"
+   }
   },
   {
    "competicao": "liga-8:28083",
@@ -4618,7 +4683,12 @@
    "somaDePontos": 25,
    "media": 2.5,
    "ultimaPontuacao": 1.2,
-   "rodadaAplicada": 16
+   "rodadaAplicada": 16,
+   "status": {
+    "tipo": "lesionado",
+    "motivo": "Hamstring Injury",
+    "ate": "2027-02-05"
+   }
   },
   {
    "competicao": "liga-8:28083",
@@ -4842,7 +4912,12 @@
    "somaDePontos": 7.72,
    "media": 1.93,
    "ultimaPontuacao": 6.7,
-   "rodadaAplicada": 16
+   "rodadaAplicada": 16,
+   "status": {
+    "tipo": "lesionado",
+    "motivo": "Knee Surgery",
+    "ate": "2027-01-01"
+   }
   },
   {
    "competicao": "liga-8:28083",
@@ -5080,7 +5155,12 @@
    "somaDePontos": 8.52,
    "media": 2.13,
    "ultimaPontuacao": 0,
-   "rodadaAplicada": 16
+   "rodadaAplicada": 16,
+   "status": {
+    "tipo": "lesionado",
+    "motivo": "Shin Injury",
+    "ate": "2027-01-02"
+   }
   },
   {
    "competicao": "liga-8:28083",
@@ -5738,7 +5818,12 @@
    "somaDePontos": 5.9,
    "media": 1.18,
    "ultimaPontuacao": 0.8,
-   "rodadaAplicada": 16
+   "rodadaAplicada": 16,
+   "status": {
+    "tipo": "lesionado",
+    "motivo": "Calf Injury",
+    "ate": "2027-01-31"
+   }
   },
   {
    "competicao": "liga-8:28083",
@@ -6172,7 +6257,12 @@
    "somaDePontos": 1.5,
    "media": 1.5,
    "ultimaPontuacao": 1.5,
-   "rodadaAplicada": 16
+   "rodadaAplicada": 16,
+   "status": {
+    "tipo": "lesionado",
+    "motivo": "Ankle Injury",
+    "ate": null
+   }
   },
   {
    "competicao": "liga-8:28083",
@@ -6186,7 +6276,12 @@
    "somaDePontos": 5.39,
    "media": 0.49,
    "ultimaPontuacao": 1.5,
-   "rodadaAplicada": 16
+   "rodadaAplicada": 16,
+   "status": {
+    "tipo": "lesionado",
+    "motivo": "Knock",
+    "ate": "2026-12-28"
+   }
   },
   {
    "competicao": "liga-8:28083",
@@ -6200,7 +6295,12 @@
    "somaDePontos": 7.41,
    "media": 0.57,
    "ultimaPontuacao": 0,
-   "rodadaAplicada": 16
+   "rodadaAplicada": 16,
+   "status": {
+    "tipo": "lesionado",
+    "motivo": "Thigh Problems",
+    "ate": "2027-01-16"
+   }
   },
   {
    "competicao": "liga-8:28083",
@@ -6242,7 +6342,12 @@
    "somaDePontos": 1.5,
    "media": 0.75,
    "ultimaPontuacao": 0,
-   "rodadaAplicada": 16
+   "rodadaAplicada": 16,
+   "status": {
+    "tipo": "lesionado",
+    "motivo": "Hamstring Injury",
+    "ate": "2027-02-06"
+   }
   },
   {
    "competicao": "liga-8:28083",
@@ -6270,7 +6375,12 @@
    "somaDePontos": 2.1,
    "media": 0.42,
    "ultimaPontuacao": 1.2,
-   "rodadaAplicada": 16
+   "rodadaAplicada": 16,
+   "status": {
+    "tipo": "lesionado",
+    "motivo": "Calf Problems",
+    "ate": "2027-01-09"
+   }
   },
   {
    "competicao": "liga-8:28083",
@@ -6312,7 +6422,12 @@
    "somaDePontos": 1.2,
    "media": 1.2,
    "ultimaPontuacao": 1.2,
-   "rodadaAplicada": 16
+   "rodadaAplicada": 16,
+   "status": {
+    "tipo": "lesionado",
+    "motivo": "Meniscus Injury",
+    "ate": "2027-01-02"
+   }
   },
   {
    "competicao": "liga-8:28083",
@@ -6396,7 +6511,12 @@
    "somaDePontos": 0.9,
    "media": 0.9,
    "ultimaPontuacao": 0.9,
-   "rodadaAplicada": 16
+   "rodadaAplicada": 16,
+   "status": {
+    "tipo": "lesionado",
+    "motivo": "Cruciate Ligament Tear",
+    "ate": "2027-06-07"
+   }
   },
   {
    "competicao": "liga-8:28083",
@@ -6578,7 +6698,12 @@
    "somaDePontos": 0,
    "media": 0,
    "ultimaPontuacao": 0,
-   "rodadaAplicada": 16
+   "rodadaAplicada": 16,
+   "status": {
+    "tipo": "lesionado",
+    "motivo": "Unknown Injury",
+    "ate": null
+   }
   },
   {
    "competicao": "liga-8:28083",
@@ -6718,7 +6843,12 @@
    "somaDePontos": 0,
    "media": 0,
    "ultimaPontuacao": 0,
-   "rodadaAplicada": 16
+   "rodadaAplicada": 16,
+   "status": {
+    "tipo": "lesionado",
+    "motivo": "Cruciate Ligament Tear",
+    "ate": "2027-06-01"
+   }
   },
   {
    "competicao": "liga-8:28083",
@@ -6788,7 +6918,12 @@
    "somaDePontos": 0,
    "media": 0,
    "ultimaPontuacao": 0,
-   "rodadaAplicada": 16
+   "rodadaAplicada": 16,
+   "status": {
+    "tipo": "lesionado",
+    "motivo": "Achilles tendon rupture",
+    "ate": "2027-06-30"
+   }
   },
   {
    "competicao": "liga-8:28083",
@@ -6984,7 +7119,12 @@
    "somaDePontos": 0,
    "media": 0,
    "ultimaPontuacao": 0,
-   "rodadaAplicada": 16
+   "rodadaAplicada": 16,
+   "status": {
+    "tipo": "indisponivel",
+    "motivo": "No Eligibility",
+    "ate": "2026-12-31"
+   }
   },
   {
    "competicao": "liga-8:28083",
@@ -7054,7 +7194,12 @@
    "somaDePontos": 0,
    "media": 0,
    "ultimaPontuacao": 0,
-   "rodadaAplicada": 16
+   "rodadaAplicada": 16,
+   "status": {
+    "tipo": "lesionado",
+    "motivo": "Cruciate Ligament Tear",
+    "ate": "2027-02-19"
+   }
   },
   {
    "competicao": "liga-8:28083",
@@ -7320,7 +7465,12 @@
    "somaDePontos": 0,
    "media": 0,
    "ultimaPontuacao": 0,
-   "rodadaAplicada": 16
+   "rodadaAplicada": 16,
+   "status": {
+    "tipo": "lesionado",
+    "motivo": "Achilles tendon rupture",
+    "ate": "2027-02-28"
+   }
   },
   {
    "competicao": "liga-8:28083",
@@ -7558,7 +7708,12 @@
    "somaDePontos": 0,
    "media": 0,
    "ultimaPontuacao": 0,
-   "rodadaAplicada": 16
+   "rodadaAplicada": 16,
+   "status": {
+    "tipo": "lesionado",
+    "motivo": "Ankle Surgery",
+    "ate": "2027-01-01"
+   }
   },
   {
    "competicao": "liga-8:28083",
@@ -7628,7 +7783,12 @@
    "somaDePontos": 0,
    "media": 0,
    "ultimaPontuacao": 0,
-   "rodadaAplicada": 16
+   "rodadaAplicada": 16,
+   "status": {
+    "tipo": "indisponivel",
+    "motivo": "No Eligibility",
+    "ate": null
+   }
   },
   {
    "competicao": "liga-8:28083",
@@ -7782,7 +7942,12 @@
    "somaDePontos": 0,
    "media": 0,
    "ultimaPontuacao": 0,
-   "rodadaAplicada": 16
+   "rodadaAplicada": 16,
+   "status": {
+    "tipo": "lesionado",
+    "motivo": "Cruciate Ligament Tear",
+    "ate": "2027-04-03"
+   }
   },
   {
    "competicao": "liga-8:28083",
@@ -7866,7 +8031,12 @@
    "somaDePontos": 0,
    "media": 0,
    "ultimaPontuacao": 0,
-   "rodadaAplicada": 16
+   "rodadaAplicada": 16,
+   "status": {
+    "tipo": "lesionado",
+    "motivo": "Cruciate Ligament Tear",
+    "ate": "2027-02-01"
+   }
   },
   {
    "competicao": "liga-8:28083",
@@ -8062,7 +8232,12 @@
    "somaDePontos": 0,
    "media": 0,
    "ultimaPontuacao": 0,
-   "rodadaAplicada": 16
+   "rodadaAplicada": 16,
+   "status": {
+    "tipo": "indisponivel",
+    "motivo": "No Eligibility",
+    "ate": null
+   }
   },
   {
    "competicao": "liga-8:28083",
@@ -8342,7 +8517,12 @@
    "somaDePontos": 0,
    "media": 0,
    "ultimaPontuacao": 0,
-   "rodadaAplicada": 16
+   "rodadaAplicada": 16,
+   "status": {
+    "tipo": "lesionado",
+    "motivo": "Cruciate Ligament Tear",
+    "ate": "2027-02-06"
+   }
   },
   {
    "competicao": "liga-8:28083",
@@ -8356,7 +8536,12 @@
    "somaDePontos": 0,
    "media": 0,
    "ultimaPontuacao": 0,
-   "rodadaAplicada": 16
+   "rodadaAplicada": 16,
+   "status": {
+    "tipo": "lesionado",
+    "motivo": "Cruciate Ligament Tear",
+    "ate": "2027-02-20"
+   }
   },
   {
    "competicao": "liga-8:28083",
