@@ -951,6 +951,24 @@ export class Jogo {
     return this.#daVitrine(torneio, mercado);
   }
 
+  /**
+   * Os times de um dono diante de um torneio: quais já estão inscritos e, dos outros, o que a escalação salva
+   * de cada um descumpre das regras do torneio (vazio = pode se inscrever).
+   */
+  async timesDianteDoTorneio(torneioId: string, dono: string): Promise<{ time: Time; inscrito: boolean; fora: Irregularidade[]; custo: number | null }[]> {
+    const torneio = await this.#torneioSalvo(torneioId);
+    const times = await this.timesDoDono(dono);
+    return Promise.all(
+      times.map(async (time) => ({
+        time,
+        inscrito: torneio.timeIds.includes(time.id),
+        fora: torneio.restricoes && time.escalacao ? await this.#foraDosLimites(time.escalacao, torneio.restricoes) : [],
+        // Custo dos titulares pelos preços de quando a escalação foi salva; null sem escalação ou sem esses preços.
+        custo: time.escalacao?.precos ? Math.round(time.escalacao.titulares.reduce((soma, id) => soma + (time.escalacao!.precos![id] ?? 0), 0) * 100) / 100 : null,
+      })),
+    );
+  }
+
   async retirarDoTorneio(torneioId: string, timeId: string): Promise<TorneioDaVitrine> {
     const mercado = await this.mercado();
     const torneio = await this.#torneioSalvo(torneioId);

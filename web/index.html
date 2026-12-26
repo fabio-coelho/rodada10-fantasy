@@ -109,6 +109,12 @@
   tr.classificado td:first-child { box-shadow: inset 3px 0 0 var(--marca); }
   .jogos-do-torneio td { border-bottom: 0; padding: 4px 8px; }
   .lista-de-times { max-height: 220px; overflow: auto; border: 1px solid var(--borda); border-radius: 8px; padding: 6px 10px; display: grid; gap: 4px; }
+  .times-para-inscrever { display: grid; gap: 6px; max-height: 52vh; overflow: auto; }
+  .times-para-inscrever label { display: flex; gap: 10px; align-items: center; padding: 9px 11px; border: 1px solid var(--borda); border-radius: 9px; cursor: pointer; }
+  .times-para-inscrever label:has(input:checked) { border-color: var(--marca); background: #eef6ef; }
+  .times-para-inscrever label.fora { cursor: not-allowed; background: #f5f5f3; color: #8a8f88; }
+  .times-para-inscrever .dados { flex: 1; min-width: 0; }
+  .times-para-inscrever .dados small { display: block; }
   .campo-do-dialogo { font: inherit; padding: 6px 8px; width: 100%; border: 1px solid var(--borda); border-radius: 8px; }
   /* Campo inteiro: ataque junto ao gol de cima, goleiro no gol de baixo. */
   .campo { position: relative; margin-top: 10px; padding: 26px 4px 16px; min-height: 560px; border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between;
@@ -197,7 +203,6 @@
           <option value="variacao_num">Maior valorização</option>
           <option value="pontos_num">Última pontuação</option>
         </select>
-        <label class="aviso" style="display:flex;align-items:center;gap:6px" title="Mostra só quem tem vaga e cabe no saldo; no banco, só quem custa até o preço do titular mais barato da posição"><input type="checkbox" id="so-quem-cabe" checked> Só quem cabe no time</label>
       </div>
       <div class="rolagem">
         <table>
@@ -246,6 +251,14 @@
     </label>
     <span class="aviso">A etiqueta diz qual é a estratégia do time, e a tela de escalação se ajusta a ela. Não muda as regras nem a pontuação.</span>
     <div class="acoes" style="margin:0;justify-content:flex-end"><button class="mini" value="cancelar" formnovalidate>Cancelar</button><button class="principal" value="ok">Salvar</button></div>
+  </form>
+</dialog>
+<dialog id="dialogo-inscricao" style="border:1px solid var(--borda);border-radius:10px;padding:18px;width:min(520px,94vw)">
+  <form method="dialog" style="display:grid;gap:12px">
+    <b id="inscricao-titulo">Inscrever times</b>
+    <span class="aviso" id="inscricao-regras"></span>
+    <div id="inscricao-times" class="times-para-inscrever"></div>
+    <div class="acoes" style="margin:0;justify-content:flex-end"><button class="mini" value="cancelar" formnovalidate>Cancelar</button><button class="principal" value="ok" id="inscricao-confirmar">Inscrever</button></div>
   </form>
 </dialog>
 <dialog id="dialogo-torneio" style="border:1px solid var(--borda);border-radius:10px;padding:18px;width:min(460px,92vw)">
@@ -464,7 +477,6 @@ function desenharMercado() {
     : clubeCheio(a) ? clubeCheio(a)
     : vagasLivres(a.posicao_id) > 0 ? (foraDoLimite(a) || (a.preco_num > saldo + 0.004 ? 'sem saldo' : ''))
     : !cabeNoBanco(a.posicao_id) ? 'sem vaga' : a.preco_num > tetoDoReserva(a.posicao_id) + 0.004 ? 'caro para o banco' : '';
-  const soQuemCabe = $('so-quem-cabe').checked;
   // Filtros em uso, por extenso, para a mensagem de lista vazia dizer o que está restringindo.
   const filtrosAtivos = [
     estado.filtroPosicao ? `posição ${SIGLA[estado.filtroPosicao]}` : '',
@@ -474,8 +486,8 @@ function desenharMercado() {
   ].filter(Boolean);
   const dosFiltros = estado.atletas
     .filter((a) => (!estado.filtroPosicao || a.posicao_id === estado.filtroPosicao) && (!clubeId || a.clube_id === clubeId) && (!nome || a.apelido.toLowerCase().includes(nome)) && (!situacoes.size || situacoes.has(situacaoDoAtleta(a))));
-  const cabem = soQuemCabe ? dosFiltros.filter((a) => !motivoDe(a)) : dosFiltros;
-  // Quem o "Só quem cabe" escondeu: avisa, para ninguém achar que o atleta não existe.
+  // Quem não pode ser escolhido agora não aparece; a lista só conta quantos ficaram de fora.
+  const cabem = dosFiltros.filter((a) => !motivoDe(a));
   const ocultos = dosFiltros.length - cabem.length;
   const lista = cabem
     .sort((a, b) => chaveDeOrdem(b, ordem) - chaveDeOrdem(a, ordem) || b.preco_num - a.preco_num)
@@ -486,7 +498,7 @@ function desenharMercado() {
     const variacao = a.variacao_num ? `<span class="${a.variacao_num > 0 ? 'alta' : 'baixa'}">${a.variacao_num > 0 ? '+' : ''}${moeda(a.variacao_num)}</span>` : '–';
     const botao = motivo ? `<span class="etiqueta">${motivo}</span>` : titular ? `<button class="mini" data-escalar="${texto(a.atleta_id)}">Escalar</button>` : `<button class="mini" data-reservar="${texto(a.atleta_id)}">Banco</button>`;
     return `<tr class="${a.inativo || motivo === 'clube no limite' || motivo === 'acima do preço do torneio' ? 'fora' : ''}"><td><span class="pos">${SIGLA[a.posicao_id]}</span>${iconeDoAtleta(a)}${texto(a.apelido)}</td><td>${escudo(a.clube_id)}${texto(clube(a.clube_id).abreviacao)}</td><td class="n">${moeda(a.preco_num)}</td><td class="n">${variacao}</td><td class="n">${moeda(a.media_num)}</td><td class="n">${moeda(a.pontos_num)}</td><td class="n">${moeda(a.minimo_para_valorizar)}</td><td class="n">${a.jogos_num}</td><td>${botao}</td></tr>`;
-  }).join('') + (ocultos ? `<tr><td colspan="9" class="aviso" style="white-space:normal">${lista.length ? '' : 'Nenhum atleta cabe no time com esses filtros. '}${ocultos} ${ocultos === 1 ? 'atleta oculto' : 'atletas ocultos'} por não caber no time agora (posição já preenchida, sem saldo ou já escalado). <button class="mini" data-mostrar-todos="1">Mostrar todos</button></td></tr>` : lista.length ? '' : `<tr><td colspan="9" class="aviso" style="white-space:normal">Nenhum atleta com estes filtros: ${filtrosAtivos.join(', ') || 'nenhum'}. <button class="mini" data-limpar-filtros="1">Limpar filtros</button></td></tr>`);
+  }).join('') + (ocultos ? `<tr><td colspan="9" class="aviso" style="white-space:normal">${lista.length ? '' : 'Nenhum atleta cabe no time com esses filtros. '}${ocultos} ${ocultos === 1 ? 'atleta oculto' : 'atletas ocultos'} por não caber no time agora: já escalado, posição preenchida, sem saldo, caro para o banco ou fora das regras do torneio.</td></tr>` : lista.length ? '' : `<tr><td colspan="9" class="aviso" style="white-space:normal">Nenhum atleta com estes filtros: ${filtrosAtivos.join(', ') || 'nenhum'}. <button class="mini" data-limpar-filtros="1">Limpar filtros</button></td></tr>`);
   $('filtro-status').innerHTML = Object.entries(SITUACOES).map(([chave, [rotulo, dica]]) => `<button data-status="${chave}" title="${texto(dica)}" class="${situacoes.has(chave) ? 'ativa' : ''}">${icone(chave)}${rotulo}</button>`).join('');
   $('filtro-posicao').innerHTML = [[0, 'Todos'], ...POSICOES.map(([id]) => [id, SIGLA[id]])].map(([id, rotulo]) => `<button data-posicao="${id}" class="${estado.filtroPosicao === id ? 'ativa' : ''}">${rotulo}</button>`).join('');
 }
@@ -712,12 +724,41 @@ async function imagemDaCapa(arquivo) {
 }
 // Para inscrever: os meus times que ainda não estão no torneio.
 const inscricaoNoTorneio = (t) => {
-  const livres = estado.times.filter((x) => !t.times.includes(x.time_id));
+  const meus = t.meus_times ?? [];
+  const livres = meus.filter((x) => !x.inscrito);
   if (!t.inscricoes_abertas) return '';
-  if (estado.times.length === 0) return '<span class="aviso">Crie um time para se inscrever.</span>';
+  if (meus.length === 0) return '<span class="aviso">Crie um time para se inscrever.</span>';
   if (livres.length === 0) return '<span class="aviso">Todos os seus times já estão inscritos.</span>';
-  return `<select data-time-para="${texto(t.torneio_id)}">${livres.map((x) => `<option value="${texto(x.time_id)}">${texto(x.nome)}${x.escalacao ? '' : ' · não escalado'}</option>`).join('')}</select><button class="mini" data-inscrever-no-torneio="${texto(t.torneio_id)}">Inscrever</button>`;
+  return `<button class="principal" data-abrir-inscricao="${texto(t.torneio_id)}">Inscrever meus times</button>`;
 };
+// A escolha dos times para inscrever: os que cabem nas regras do torneio são selecionáveis; os outros
+// aparecem desabilitados, com o motivo. Devolve os ids escolhidos (vazio se cancelou).
+function escolherTimesParaInscrever(t) {
+  const livres = t.meus_times.filter((x) => !x.inscrito);
+  const aptos = livres.filter((x) => x.fora_das_regras.length === 0);
+  $('inscricao-titulo').textContent = `Inscrever em ${t.nome}`;
+  $('inscricao-regras').innerHTML = t.restricoes
+    ? `Regras do torneio: ${REGRAS_DO_TORNEIO.filter(([campo]) => t.restricoes[campo]).map(([campo, , frase]) => frase(t.restricoes[campo])).join(' · ')}. ${aptos.length ? 'Só dá para escolher os times cuja escalação cabe nelas.' : 'Nenhum dos seus times cabe nelas: ajuste a escalação de um deles ou crie outro time.'}`
+    : 'Torneio sem regras de escalação: qualquer time seu pode entrar.';
+  const linha = (x) => {
+    const fora = x.fora_das_regras.length > 0;
+    const situacao = fora ? `<small class="aviso erro">Fora das regras: ${x.fora_das_regras.map((i) => IRREGULARIDADES[i] ?? i).join(', ')}</small>`
+      : x.escalado ? `<small class="aviso">Escalado${x.custo === null ? '' : ` · custo ${moeda(x.custo)}`}</small>`
+      : `<small class="aviso">Ainda não escalado${t.restricoes ? ': vai escalar já com as regras do torneio' : ''}</small>`;
+    return `<label class="${fora ? 'fora' : ''}"><input type="checkbox" value="${texto(x.time_id)}"${fora ? ' disabled' : ''}${!fora && aptos.length === 1 ? ' checked' : ''}><span class="dados"><span class="nome">${texto(x.nome)}</span>${x.etiqueta ? ` <span class="etiqueta">${texto(x.etiqueta)}</span>` : ''}${situacao}</span></label>`;
+  };
+  const lista = $('inscricao-times');
+  lista.innerHTML = [...aptos, ...livres.filter((x) => x.fora_das_regras.length > 0)].map(linha).join('');
+  const marcados = () => [...lista.querySelectorAll('input:checked')].map((e) => e.value);
+  const botao = $('inscricao-confirmar');
+  const atualizar = () => { const n = marcados().length; botao.disabled = n === 0; botao.textContent = n > 1 ? `Inscrever ${n} times` : 'Inscrever'; };
+  lista.oninput = atualizar;
+  atualizar();
+  const dialogo = $('dialogo-inscricao');
+  dialogo.returnValue = 'cancelar';
+  dialogo.showModal();
+  return new Promise((resolver) => dialogo.addEventListener('close', () => resolver(dialogo.returnValue === 'ok' ? marcados() : []), { once: true }));
+}
 
 // A vitrine: todos os torneios, com a inscrição dos meus times em cada um.
 async function desenharVitrine() {
@@ -755,11 +796,12 @@ async function desenharTorneios() {
   if (!estado.torneio) return desenharVitrine();
   let t;
   try {
-    t = await api('GET', `/torneios/${encodeURIComponent(estado.torneio)}`);
+    t = await api('GET', `/torneios/${encodeURIComponent(estado.torneio)}?dono=${encodeURIComponent(dono)}`);
   } catch (erro) {
     estado.torneio = null;
     return desenharVitrine();
   }
+  estado.torneioAberto = t;
   $('lista-de-torneios').innerHTML = '<button data-vitrine="1">← Todos os torneios</button>';
   const cabecalho = `${capaDoTorneio(t, 'grande')}<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px"><h3 style="margin:0;font-size:17px">${texto(t.nome)}</h3><span class="selo ${t.situacao}">${SITUACOES_DO_TORNEIO[t.situacao]}</span><button class="mini" data-copiar-torneio="${texto(t.torneio_id)}" style="margin-left:auto" title="Copia um link que abre este torneio">Copiar link</button>${t.criado_por === dono ? `<button class="mini" data-editar-torneio="${texto(t.torneio_id)}">Editar</button><button class="mini" data-excluir-torneio="${texto(t.torneio_id)}">Excluir</button>` : ''}</div>
     <p class="aviso" style="margin-top:0">${etiquetasDoTorneio(t)} ${periodoDoTorneio(t)} · ${t.times.length} time${t.times.length === 1 ? '' : 's'} · criado por ${texto(t.criado_por)}</p>${t.descricao ? `<p class="estreito" style="white-space:pre-line;margin-top:0">${texto(t.descricao)}</p>` : ''}`;
@@ -768,7 +810,7 @@ async function desenharTorneios() {
     const aviso = t.situacao === 'nao_formado'
       ? `<p class="aviso erro">O torneio não foi formado: a inscrição fechou sem completar o formato. ${texto(t.problema ?? '')}</p>`
       : `<p class="aviso">Inscrições abertas até o fechamento do mercado da rodada ${t.rodada_inicial}${t.formato === 'valorizacao' ? '' : '; o sorteio sai nesse fechamento'}.${t.problema ? ` <span class="aviso erro">Ainda não fecha o formato: ${texto(t.problema)}</span>` : ''}</p>`;
-    $('torneio').innerHTML = `${cabecalho}<div class="estreito">${aviso}<div class="inscricao" style="display:flex;gap:6px;align-items:center;max-width:420px;margin-bottom:10px">${inscricaoNoTorneio(t)}</div><div class="aviso erro oculto" data-aviso-do-torneio="${texto(t.torneio_id)}"></div><b>Inscritos</b><table style="margin-top:6px"><tbody>${inscritos}</tbody></table>${t.restricoes ? '<p class="aviso">Torneio com regras de escalação: o time já escalado só entra se a escalação couber nelas; o que ainda não escalou passa a ver no mercado só o que cabe.</p>' : ''}</div>`;
+    $('torneio').innerHTML = `${cabecalho}<div class="estreito">${aviso}<div class="inscricao" style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;max-width:420px;margin-bottom:10px">${inscricaoNoTorneio(t)}</div><div class="aviso erro oculto" data-aviso-do-torneio="${texto(t.torneio_id)}"></div><b>Inscritos</b><table style="margin-top:6px"><tbody>${inscritos}</tbody></table>${t.restricoes ? '<p class="aviso">Torneio com regras de escalação: o time já escalado só entra se a escalação couber nelas; o que ainda não escalou passa a ver no mercado só o que cabe.</p>' : ''}</div>`;
     return;
   }
   const s = t.andamento;
@@ -918,10 +960,13 @@ document.addEventListener('click', (evento) => {
     estado.torneio = null;
     return api('DELETE', `/torneios/${encodeURIComponent(d.excluirTorneio)}`).then(recarregarTimes).then(desenharTorneios, (erro) => alert(explicar(erro)));
   }
-  if (d.inscreverNoTorneio || d.retirarDoTorneio) {
-    const id = d.inscreverNoTorneio ?? d.retirarDoTorneio;
-    const pedido = d.inscreverNoTorneio
-      ? api('POST', `/torneios/${encodeURIComponent(id)}/inscricoes`, { time_id: document.querySelector(`[data-time-para="${CSS.escape(id)}"]`).value })
+  if (d.abrirInscricao || d.retirarDoTorneio) {
+    const id = d.abrirInscricao ?? d.retirarDoTorneio;
+    // Inscreve um time de cada vez; se um for recusado, os anteriores ficam inscritos e o aviso diz qual parou.
+    const inscrever = async () => {
+      for (const timeId of await escolherTimesParaInscrever(estado.torneioAberto)) await api('POST', `/torneios/${encodeURIComponent(id)}/inscricoes`, { time_id: timeId });
+    };
+    const pedido = d.abrirInscricao ? inscrever()
       : api('DELETE', `/torneios/${encodeURIComponent(id)}/inscricoes/${encodeURIComponent(d.time)}`);
     // Inscrever ou retirar muda os limites do time: recarrega os times antes de redesenhar.
     return pedido.then(recarregarTimes).then(desenharTorneios, (erro) => {
@@ -953,7 +998,6 @@ document.addEventListener('click', (evento) => {
     for (const id of ['filtro-clube', 'filtro-nome']) $(id).value = '';
     return desenharMercado();
   }
-  if (d.mostrarTodos) { $('so-quem-cabe').checked = false; return desenharMercado(); }
   if (d.filtrar) { estado.filtroPosicao = Number(d.filtrar); return desenharMercado(); }
   if (d.escalar) { e.titulares.push(d.escalar); avisar(''); return redesenhar(); }
   if (d.reservar) { e.reservas.push(d.reservar); avisar(''); return redesenhar(); }
@@ -982,7 +1026,7 @@ $('esquema').addEventListener('change', (evento) => {
   if (!e.reservas.includes(e.luxo)) e.luxo = null;
   redesenhar();
 });
-for (const id of ['filtro-nome', 'filtro-clube', 'ordem', 'so-quem-cabe']) $(id).addEventListener('input', desenharMercado);
+for (const id of ['filtro-nome', 'filtro-clube', 'ordem']) $(id).addEventListener('input', desenharMercado);
 $('salvar').addEventListener('click', salvar);
 $('novo-time').addEventListener('click', () => criarTime().catch((erro) => alert(explicar(erro))));
 $('editar-time').addEventListener('click', () => editarTime().catch((erro) => alert(explicar(erro))));

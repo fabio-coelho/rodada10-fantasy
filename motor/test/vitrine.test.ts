@@ -42,6 +42,11 @@ test('vitrine: criar, inscrever até o início e torneio de valorização', asyn
   const aceita = await chamar('POST', `/torneios/${comTeto.json.torneio_id}/inscricoes`, { time_id: c.id });
   assert.deepEqual([aceita.status, aceita.json.times, aceita.json.rodada_final], [200, [c.id], null]);
   assert.match(aceita.json.problema, /pelo menos 2 times/);
+  // Antes de inscrever, a tela pergunta quais times do dono cabem nas regras.
+  const diante = async (dono: string) => (await chamar('GET', `/torneios/${comTeto.json.torneio_id}?dono=${dono}`)).json.meus_times;
+  assert.deepEqual(await diante('u1'), [{ time_id: a.id, nome: 'A', inscrito: false, escalado: true, etiqueta: null, custo: 60, fora_das_regras: ['teto_de_custo'] }]);
+  assert.deepEqual(await diante('u3'), [{ time_id: c.id, nome: 'C', inscrito: true, escalado: false, etiqueta: null, custo: null, fora_das_regras: [] }]);
+  assert.equal((await chamar('GET', `/torneios/${comTeto.json.torneio_id}`)).json.meus_times, undefined);
   assert.equal((await chamar('GET', `/times/${c.id}`)).json.limites.teto_de_custo, 50);
   assert.equal((await chamar('GET', '/times?dono=u3')).json.times[0].limites.teto_de_custo, 50);
   // O teto do torneio vale na escalação: 60 moedas não passam.

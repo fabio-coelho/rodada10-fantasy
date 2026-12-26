@@ -53,7 +53,8 @@ import {
  *   PATCH  /torneios/:id                      os mesmos campos da criação, só os que mudam. Nome, descrição e capa
  *                                             mudam sempre (texto vazio tira descrição ou capa); o resto, só com a
  *                                             inscrição aberta e nenhum time inscrito (senão 422 torneio_invalido)
- *   GET    /torneios/:id                      definição, inscritos e, fechada a inscrição, o andamento
+ *   GET    /torneios/:id[?dono=]              definição, inscritos e, fechada a inscrição, o andamento; com dono,
+ *                                             meus_times[{ time_id, nome, inscrito, escalado, etiqueta, custo, fora_das_regras[] }]
  *   DELETE /torneios/:id
  *   POST   /torneios/:id/inscricoes           { time_id }   até o fechamento do mercado da rodada de início; 422 se o
  *                                             time já está escalado fora das regras do torneio
@@ -451,6 +452,7 @@ async function rotear(jogo: Jogo, metodo: string, url: URL, req: IncomingMessage
       return [200, torneioDaApi(await jogo.alterarTorneio(partes[1], dadosDoTorneio(await corpoJson(req), true)))];
     case 'GET /torneios/:x': {
       const t = await jogo.torneioDaVitrine(partes[1]);
+      const dono = url.searchParams.get('dono');
       return [
         200,
         {
@@ -458,6 +460,20 @@ async function rotear(jogo: Jogo, metodo: string, url: URL, req: IncomingMessage
           inscritos: t.inscritos.map((i) => ({ time_id: i.timeId, nome: i.nome, dono: i.dono, escalado: i.escalado })),
           // null até a inscrição fechar e o formato estar completo.
           andamento: t.andamento && situacaoDaApi(t.andamento),
+          // Com ?dono=: os times dele, e o que a escalação de cada um descumpre das regras do torneio.
+          ...(dono
+            ? {
+                meus_times: (await jogo.timesDianteDoTorneio(partes[1], dono)).map((m) => ({
+                  time_id: m.time.id,
+                  nome: m.time.nome,
+                  inscrito: m.inscrito,
+                  escalado: Boolean(m.time.escalacao),
+                  etiqueta: m.time.etiqueta ?? null,
+                  custo: m.custo,
+                  fora_das_regras: m.fora,
+                })),
+              }
+            : {}),
         },
       ];
     }
