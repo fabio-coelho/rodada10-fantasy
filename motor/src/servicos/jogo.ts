@@ -5,6 +5,7 @@ import type {
   Clube,
   EscalacaoDaRodada,
   EscalacaoSalva,
+  EscudoDoTime,
   EtiquetaDeTime,
   FormatoDeTorneio,
   LimitesDeEscalacao,
@@ -146,7 +147,7 @@ export interface SituacaoDoTorneio {
   rodadaInicial: number;
   rodadaFinal: number;
   rodadaAtual: number;
-  times: Record<string, { nome: string; dono: string }>;
+  times: Record<string, { nome: string; dono: string; escudo: EscudoDoTime | null }>;
   /** Pontuação parcial de cada time na rodada em andamento, se houver uma dentro do torneio. */
   parciais: Record<string, number> | null;
   mataMata?: SituacaoDaChave;
@@ -200,6 +201,7 @@ export interface LinhaDoPeriodo {
   timeId: string;
   nome: string;
   etiqueta: EtiquetaDeTime | null;
+  escudo: EscudoDoTime | null;
   dono: string;
   /** Soma dos pontos do time nas rodadas do período. */
   pontos: number;
@@ -213,6 +215,7 @@ export interface LinhaDoRanking {
   timeId: string;
   nome: string;
   etiqueta: EtiquetaDeTime | null;
+  escudo: EscudoDoTime | null;
   dono: string;
   patrimonio: number;
   /** Pontos na rodada consultada; null se o time não estava escalado nela. */
@@ -351,7 +354,7 @@ export class Jogo {
     return this.#arm.atletas(this.competicao);
   }
 
-  async criarTime(dono: string, nome: string, etiqueta?: EtiquetaDeTime): Promise<Time> {
+  async criarTime(dono: string, nome: string, etiqueta?: EtiquetaDeTime, escudo?: EscudoDoTime): Promise<Time> {
     const mercado = await this.mercado();
     const time: Time = {
       id: randomUUID(),
@@ -359,6 +362,7 @@ export class Jogo {
       dono,
       nome,
       ...(etiqueta ? { etiqueta } : {}),
+      ...(escudo ? { escudo } : {}),
       patrimonio: PATRIMONIO_INICIAL,
       escalacao: null,
       rodadaAplicada: mercado.rodada - 1,
@@ -376,7 +380,7 @@ export class Jogo {
   /** Troca o nome ou a etiqueta do time; etiqueta null tira a etiqueta. Vale com o mercado aberto ou fechado. */
   async alterarTime(
     timeId: string,
-    mudancas: { nome?: string; etiqueta?: EtiquetaDeTime | null; limites?: LimitesDeEscalacao | null },
+    mudancas: { nome?: string; etiqueta?: EtiquetaDeTime | null; escudo?: EscudoDoTime | null; limites?: LimitesDeEscalacao | null },
   ): Promise<Time> {
     const time = await this.time(timeId);
     if (mudancas.limites === null || (mudancas.limites && Object.keys(mudancas.limites).length === 0)) delete time.limites;
@@ -391,6 +395,8 @@ export class Jogo {
     if (mudancas.nome !== undefined) time.nome = mudancas.nome;
     if (mudancas.etiqueta === null) delete time.etiqueta;
     else if (mudancas.etiqueta !== undefined) time.etiqueta = mudancas.etiqueta;
+    if (mudancas.escudo === null) delete time.escudo;
+    else if (mudancas.escudo !== undefined) time.escudo = mudancas.escudo;
     await this.#arm.salvarTime(time);
     return time;
   }
@@ -592,6 +598,7 @@ export class Jogo {
         timeId: time.id,
         nome: time.nome,
         etiqueta: time.etiqueta ?? null,
+        escudo: time.escudo ?? null,
         dono: time.dono,
         patrimonio: time.patrimonio,
         pontosDaRodada,
@@ -619,7 +626,7 @@ export class Jogo {
     const linhas = new Map<string, LinhaDoPeriodo>(
       (await this.#arm.times(this.competicao))
         .filter((time) => (!pedidos || pedidos.has(time.id)) && (filtro.dono === undefined || time.dono === filtro.dono))
-        .map((time) => [time.id, { timeId: time.id, nome: time.nome, etiqueta: time.etiqueta ?? null, dono: time.dono, pontos: 0, valorizacao: 0, rodadas: 0 }]),
+        .map((time) => [time.id, { timeId: time.id, nome: time.nome, etiqueta: time.etiqueta ?? null, escudo: time.escudo ?? null, dono: time.dono, pontos: 0, valorizacao: 0, rodadas: 0 }]),
     );
     for (let rodada = de; rodada <= Math.min(ate, mercado.rodada); rodada++) {
       const congeladas = await this.#arm.escalacoesDaRodada(this.competicao, rodada);
@@ -783,7 +790,7 @@ export class Jogo {
       rodadaInicial: pedido.rodadaInicial,
       rodadaFinal,
       rodadaAtual: mercado.rodada,
-      times: Object.fromEntries(ids.map((id) => [id, { nome: cadastrados.get(id)!.nome, dono: cadastrados.get(id)!.dono }])),
+      times: Object.fromEntries(ids.map((id) => [id, { nome: cadastrados.get(id)!.nome, dono: cadastrados.get(id)!.dono, escudo: cadastrados.get(id)!.escudo ?? null }])),
       parciais,
       irregulares,
       ...montar((timeId, rodada) => fechadas.get(`${rodada}|${timeId}`)),
@@ -988,7 +995,7 @@ export class Jogo {
    * no primeiro pedido depois do fechamento que a semente do sorteio é gerada.
    */
   async torneioDaVitrine(torneioId: string): Promise<
-    TorneioDaVitrine & { inscritos: { timeId: string; nome: string; dono: string; escalado: boolean }[]; andamento: SituacaoDoTorneio | null }
+    TorneioDaVitrine & { inscritos: { timeId: string; nome: string; dono: string; escalado: boolean; escudo: EscudoDoTime | null }[]; andamento: SituacaoDoTorneio | null }
   > {
     const mercado = await this.mercado();
     const torneio = await this.#torneioSalvo(torneioId);
@@ -996,7 +1003,7 @@ export class Jogo {
     const cadastrados = new Map((await this.#arm.times(this.competicao)).map((t) => [t.id, t]));
     const inscritos = torneio.timeIds.flatMap((id) => {
       const t = cadastrados.get(id);
-      return t ? [{ timeId: id, nome: t.nome, dono: t.dono, escalado: t.escalacao !== null }] : [];
+      return t ? [{ timeId: id, nome: t.nome, dono: t.dono, escalado: t.escalacao !== null, escudo: t.escudo ?? null }] : [];
     });
     let andamento: SituacaoDoTorneio | null = null;
     if (daVitrine.situacao === 'em_andamento' || daVitrine.situacao === 'encerrado') {

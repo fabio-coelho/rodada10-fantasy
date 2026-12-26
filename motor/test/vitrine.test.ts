@@ -44,8 +44,8 @@ test('vitrine: criar, inscrever até o início e torneio de valorização', asyn
   assert.match(aceita.json.problema, /pelo menos 2 times/);
   // Antes de inscrever, a tela pergunta quais times do dono cabem nas regras.
   const diante = async (dono: string) => (await chamar('GET', `/torneios/${comTeto.json.torneio_id}?dono=${dono}`)).json.meus_times;
-  assert.deepEqual(await diante('u1'), [{ time_id: a.id, nome: 'A', inscrito: false, escalado: true, etiqueta: null, custo: 60, fora_das_regras: ['teto_de_custo'] }]);
-  assert.deepEqual(await diante('u3'), [{ time_id: c.id, nome: 'C', inscrito: true, escalado: false, etiqueta: null, custo: null, fora_das_regras: [] }]);
+  assert.deepEqual(await diante('u1'), [{ time_id: a.id, nome: 'A', inscrito: false, escalado: true, etiqueta: null, escudo: null, custo: 60, fora_das_regras: ['teto_de_custo'] }]);
+  assert.deepEqual(await diante('u3'), [{ time_id: c.id, nome: 'C', inscrito: true, escalado: false, etiqueta: null, escudo: null, custo: null, fora_das_regras: [] }]);
   assert.equal((await chamar('GET', `/torneios/${comTeto.json.torneio_id}`)).json.meus_times, undefined);
   assert.equal((await chamar('GET', `/times/${c.id}`)).json.limites.teto_de_custo, 50);
   assert.equal((await chamar('GET', '/times?dono=u3')).json.times[0].limites.teto_de_custo, 50);
@@ -132,4 +132,18 @@ test('vitrine: criar, inscrever até o início e torneio de valorização', asyn
   assert.equal((await chamar('DELETE', `/torneios/${livre.torneio_id}`)).status, 200);
   assert.deepEqual([(await chamar('GET', `/torneios/${livre.torneio_id}`)).status, (await chamar('GET', '/torneios')).json.torneios.length], [404, 1]);
   assert.equal((await chamar('POST', '/torneios', { nome: 'X', criado_por: 'u1', formato: 'bolao', rodada_inicial: 3 })).status, 400);
+});
+
+test('escudo do time: guardado na criação, trocado e tirado na edição, recusado quando inválido', async () => {
+  const escudo = { formato: 'hexagono', padrao: 'faixa_diagonal', simbolo: 'estrela', cores: ['#0B6B3A', '#ffffff', '#f2c230'] };
+  const criado = await chamar('POST', '/times', { dono: 'u9', nome: 'Com escudo', escudo });
+  assert.deepEqual([criado.status, criado.json.escudo], [201, { ...escudo, cores: ['#0b6b3a', '#ffffff', '#f2c230'] }]);
+  assert.equal((await chamar('POST', '/times', { dono: 'u9', nome: 'Sem escudo' })).json.escudo, null);
+  for (const ruim of [{ ...escudo, formato: 'estrela' }, { ...escudo, cores: ['red', '#fff', '#000000'] }, { ...escudo, cores: ['#000000', '#ffffff'] }, 'hexagono']) {
+    assert.equal((await chamar('PATCH', `/times/${criado.json.time_id}`, { escudo: ruim })).status, 400);
+  }
+  const trocado = await chamar('PATCH', `/times/${criado.json.time_id}`, { escudo: { ...escudo, simbolo: 'letra' } });
+  assert.deepEqual([trocado.json.escudo.simbolo, trocado.json.nome], ['letra', 'Com escudo']);
+  assert.equal((await chamar('GET', '/ranking?dono=u9')).json.times.find((t: any) => t.nome === 'Com escudo').escudo.formato, 'hexagono');
+  assert.equal((await chamar('PATCH', `/times/${criado.json.time_id}`, { escudo: null })).json.escudo, null);
 });

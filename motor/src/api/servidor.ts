@@ -1,7 +1,7 @@
 import { createHash, timingSafeEqual } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
-import { ETIQUETAS_DE_TIME, type AtletaDoMercado, type EtiquetaDeTime, type LimitesDeEscalacao, type Time } from '../armazenamento/armazenamento.ts';
+import { ETIQUETAS_DE_TIME, FORMATOS_DE_ESCUDO, PADROES_DE_ESCUDO, SIMBOLOS_DE_ESCUDO, type AtletaDoMercado, type EscudoDoTime, type EtiquetaDeTime, type LimitesDeEscalacao, type Time } from '../armazenamento/armazenamento.ts';
 import { ESQUEMAS } from '../regras/escalacao.ts';
 import type { Posicao } from '../regras/tipos.ts';
 import { minimoParaValorizar } from '../regras/valorizacao.ts';
@@ -37,7 +37,8 @@ import {
  *                                      somados; &criterio=pontos (padrão) ou valorizacao
  *   GET  /esquemas
  *   GET  /times?dono=X
- *   POST /times                        { dono, nome, etiqueta? }   etiqueta: valorizacao | tiro_curto | regular
+ *   (escudo, em POST e PATCH /times: { formato, padrao, simbolo, cores: [fundo, detalhe, simbolo] em "#rrggbb" }; null tira)
+ *   POST /times                        { dono, nome, etiqueta?, escudo? }   etiqueta: valorizacao | tiro_curto | regular
  *   PATCH /times/:id                   { nome?, etiqueta?, limites? }   etiqueta null tira a etiqueta; limites são as regras
  *                                      do torneio em que o time se inscreve (null tira): se o time já está escalado
  *                                      fora delas, a resposta é 422 escalacao_invalida e nada muda
@@ -250,6 +251,7 @@ const timeDaApi = (t: Time, limites: LimitesDeEscalacao | undefined = t.limites)
   dono: t.dono,
   nome: t.nome,
   etiqueta: t.etiqueta ?? null,
+  escudo: t.escudo ?? null,
   // Limites de escalação vindos dos torneios do time, ou null.
   // Os gravados no time e os dos torneios em vigor em que ele está inscrito; de cada regra, o mais apertado.
   limites: limitesDaApi(limites),
@@ -283,6 +285,15 @@ async function corpoJson(req: IncomingMessage): Promise<Record<string, unknown>>
 const texto = (valor: unknown, campo: string): string => {
   if (typeof valor !== 'string' || valor.trim() === '' || valor.length > 200) throw new ErroHttp(400, `campo_invalido: ${campo}`);
   return valor.trim();
+};
+const escudoValido = (valor: unknown): EscudoDoTime => {
+  const e = valor as Partial<EscudoDoTime> | null;
+  const ok =
+    typeof e === 'object' && e !== null &&
+    FORMATOS_DE_ESCUDO.includes(e.formato as never) && PADROES_DE_ESCUDO.includes(e.padrao as never) && SIMBOLOS_DE_ESCUDO.includes(e.simbolo as never) &&
+    Array.isArray(e.cores) && e.cores.length === 3 && e.cores.every((c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c));
+  if (!ok) throw new ErroHttp(400, 'campo_invalido: escudo');
+  return { formato: e!.formato!, padrao: e!.padrao!, simbolo: e!.simbolo!, cores: e!.cores!.map((c) => c.toLowerCase()) as [string, string, string] };
 };
 const etiquetaValida = (valor: unknown): EtiquetaDeTime => {
   if (!ETIQUETAS_DE_TIME.includes(valor as EtiquetaDeTime)) throw new ErroHttp(400, 'campo_invalido: etiqueta');
@@ -389,7 +400,7 @@ async function rotear(jogo: Jogo, metodo: string, url: URL, req: IncomingMessage
               posicao: i + 1,
               time_id: t.timeId,
               nome: t.nome,
-              etiqueta: t.etiqueta,
+              etiqueta: t.etiqueta, escudo: t.escudo,
               dono: t.dono,
               pontos: t.pontos,
               valorizacao: t.valorizacao,
@@ -411,7 +422,7 @@ async function rotear(jogo: Jogo, metodo: string, url: URL, req: IncomingMessage
             posicao: i + 1,
             time_id: t.timeId,
             nome: t.nome,
-            etiqueta: t.etiqueta,
+            etiqueta: t.etiqueta, escudo: t.escudo,
             dono: t.dono,
             pontos_rodada: t.pontosDaRodada,
             pontos_total: t.pontosTotais,
@@ -457,7 +468,7 @@ async function rotear(jogo: Jogo, metodo: string, url: URL, req: IncomingMessage
         200,
         {
           ...torneioDaApi(t),
-          inscritos: t.inscritos.map((i) => ({ time_id: i.timeId, nome: i.nome, dono: i.dono, escalado: i.escalado })),
+          inscritos: t.inscritos.map((i) => ({ time_id: i.timeId, nome: i.nome, dono: i.dono, escalado: i.escalado, escudo: i.escudo })),
           // null até a inscrição fechar e o formato estar completo.
           andamento: t.andamento && situacaoDaApi(t.andamento),
           // Com ?dono=: os times dele, e o que a escalação de cada um descumpre das regras do torneio.
@@ -469,6 +480,7 @@ async function rotear(jogo: Jogo, metodo: string, url: URL, req: IncomingMessage
                   inscrito: m.inscrito,
                   escalado: Boolean(m.time.escalacao),
                   etiqueta: m.time.etiqueta ?? null,
+                  escudo: m.time.escudo ?? null,
                   custo: m.custo,
                   fora_das_regras: m.fora,
                 })),
@@ -497,7 +509,8 @@ async function rotear(jogo: Jogo, metodo: string, url: URL, req: IncomingMessage
     case 'POST /times': {
       const corpo = await corpoJson(req);
       const etiqueta = corpo.etiqueta === undefined || corpo.etiqueta === null ? undefined : etiquetaValida(corpo.etiqueta);
-      return [201, await umTime(await jogo.criarTime(texto(corpo.dono, 'dono'), texto(corpo.nome, 'nome'), etiqueta))];
+      const escudo = corpo.escudo === undefined || corpo.escudo === null ? undefined : escudoValido(corpo.escudo);
+      return [201, await umTime(await jogo.criarTime(texto(corpo.dono, 'dono'), texto(corpo.nome, 'nome'), etiqueta, escudo))];
     }
     case 'PATCH /times/:x': {
       const corpo = await corpoJson(req);
@@ -507,6 +520,7 @@ async function rotear(jogo: Jogo, metodo: string, url: URL, req: IncomingMessage
           await jogo.alterarTime(partes[1], {
             ...(corpo.nome !== undefined ? { nome: texto(corpo.nome, 'nome') } : {}),
             ...(corpo.etiqueta !== undefined ? { etiqueta: corpo.etiqueta === null ? null : etiquetaValida(corpo.etiqueta) } : {}),
+            ...(corpo.escudo !== undefined ? { escudo: corpo.escudo === null ? null : escudoValido(corpo.escudo) } : {}),
             ...(corpo.limites !== undefined ? { limites: corpo.limites === null ? null : restricoesDoTorneio(corpo.limites, 'limites') } : {}),
           }),
         ),

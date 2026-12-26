@@ -115,6 +115,15 @@
   .times-para-inscrever label.fora { cursor: not-allowed; background: #f5f5f3; color: #8a8f88; }
   .times-para-inscrever .dados { flex: 1; min-width: 0; }
   .times-para-inscrever .dados small { display: block; }
+  .escudo-do-time { vertical-align: -0.28em; margin-right: 5px; flex: none; }
+  .editor-de-escudo { display: flex; gap: 14px; align-items: flex-start; }
+  .editor-de-escudo .grupos { flex: 1; min-width: 0; display: grid; gap: 8px; }
+  .pecas { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+  .pecas button { padding: 3px; border: 1px solid var(--borda); border-radius: 7px; background: #fff; cursor: pointer; line-height: 0; }
+  .pecas button.ativa { border-color: var(--marca); box-shadow: 0 0 0 2px var(--marca-clara); }
+  .pecas .escudo-do-time, #escudo-previa .escudo-do-time { margin: 0; }
+  .cores-do-escudo { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; font-size: 13px; }
+  .cores-do-escudo input { width: 34px; height: 26px; padding: 0; border: 1px solid var(--borda); border-radius: 6px; vertical-align: middle; }
   .campo-do-dialogo { font: inherit; padding: 6px 8px; width: 100%; border: 1px solid var(--borda); border-radius: 8px; }
   /* Campo inteiro: ataque junto ao gol de cima, goleiro no gol de baixo. */
   .campo { position: relative; margin-top: 10px; padding: 26px 4px 16px; min-height: 560px; border-radius: 10px; overflow: hidden; display: flex; flex-direction: column; justify-content: space-between;
@@ -237,10 +246,22 @@
   </section>
 </main>
 
-<dialog id="dialogo-time" style="border:1px solid var(--borda);border-radius:10px;padding:18px;min-width:300px">
+<dialog id="dialogo-time" style="border:1px solid var(--borda);border-radius:10px;padding:18px;width:min(540px,94vw)">
   <form method="dialog" style="display:grid;gap:12px">
     <b id="dialogo-titulo">Novo time</b>
     <label>Nome<br><input id="dialogo-nome" required maxlength="40" style="font:inherit;padding:6px 8px;width:100%;border:1px solid var(--borda);border-radius:8px"></label>
+    <div>
+      <div style="margin-bottom:4px">Escudo</div>
+      <div class="editor-de-escudo">
+        <div style="text-align:center"><div id="escudo-previa"></div><button type="button" class="mini" id="escudo-sortear" style="margin-top:6px" title="Monta um escudo ao acaso">Sortear</button></div>
+        <div class="grupos">
+          <div><small class="aviso">Formato</small><div class="pecas" id="escudo-formatos"></div></div>
+          <div><small class="aviso">Desenho do fundo</small><div class="pecas" id="escudo-padroes"></div></div>
+          <div><small class="aviso">Símbolo</small><div class="pecas" id="escudo-simbolos"></div></div>
+          <div class="cores-do-escudo"><label>Fundo <input type="color" id="escudo-cor-0"></label><label>Detalhe <input type="color" id="escudo-cor-1"></label><label>Símbolo e contorno <input type="color" id="escudo-cor-2"></label></div>
+        </div>
+      </div>
+    </div>
     <label>Etiqueta (opcional)<br>
       <select id="dialogo-etiqueta" style="font:inherit;padding:6px 8px;width:100%;border:1px solid var(--borda);border-radius:8px">
         <option value="">Sem etiqueta</option>
@@ -453,7 +474,7 @@ function desenharTime() {
     <p class="aviso" style="margin:6px 0 0">Clique no jogador para torná-lo capitão (pontuação × 1,5).</p>
     <div class="grupo"><small>Banco de reservas (opcional, não custa patrimônio)</small><div class="banco">${POSICOES.map(noBanco).join('')}</div>
     <p class="aviso" style="margin:6px 0 0">Clique num reserva para torná-lo o reserva de luxo.</p></div>`;
-  $('titulo-do-time').innerHTML = estado.time ? `${texto(estado.time.nome)}${estado.time.etiqueta ? ` <span class="etiqueta">${ETIQUETAS[estado.time.etiqueta]}</span>` : ''}` : 'Seu time';
+  $('titulo-do-time').innerHTML = estado.time ? `${escudoDe(estado.time, 28)}${texto(estado.time.nome)}${estado.time.etiqueta ? ` <span class="etiqueta">${ETIQUETAS[estado.time.etiqueta]}</span>` : ''}` : 'Seu time';
   const fechado = estado.mercado?.status !== 'aberto';
   $('salvar').disabled = fechado || !estado.time;
   if (fechado) avisar('Mercado fechado: a escalação volta a poder ser alterada quando a rodada fechar.');
@@ -527,17 +548,118 @@ function usarTime(time) {
   avisar('');
 }
 
-// Abre o diálogo de nome e etiqueta; devolve o que foi preenchido, ou null se cancelou.
+// ---- Escudos dos times: peças próprias (formato, desenho do fundo, símbolo) e três cores. ----
+// Formato: [nome, contorno num quadro de 100 x 100].
+const FORMATOS_DE_ESCUDO = {
+  classico: ['Clássico', 'M10 8H90V55C90 78 70 92 50 97C30 92 10 78 10 55Z'],
+  suico: ['Suíço', 'M50 4C62 10 78 12 90 12V52C90 76 70 91 50 97C30 91 10 76 10 52V12C22 12 38 10 50 4Z'],
+  circulo: ['Círculo', 'M50 4A46 46 0 1 1 49.9 4Z'],
+  pontudo: ['Pontudo', 'M12 6H88V60L50 96L12 60Z'],
+  hexagono: ['Hexágono', 'M50 3L91 26V74L50 97L9 74V26Z'],
+  losango: ['Losango', 'M50 3L95 50L50 97L5 50Z'],
+  oval: ['Oval', 'M50 3C76 3 88 26 88 50C88 74 76 97 50 97C24 97 12 74 12 50C12 26 24 3 50 3Z'],
+  ameias: ['Ameias', 'M10 6L30 13L50 6L70 13L90 6V58C90 80 68 92 50 97C32 92 10 80 10 58Z'],
+  quadrado: ['Quadrado', 'M20 6H80Q94 6 94 20V80Q94 94 80 94H20Q6 94 6 80V20Q6 6 20 6Z'],
+};
+const retangulo = (x, y, l, a, c) => `<rect x="${x}" y="${y}" width="${l}" height="${a}" fill="${c}"/>`;
+// Desenho do fundo: [nome, o que se pinta com a cor de detalhe por cima da cor de fundo].
+const PADROES_DE_ESCUDO = {
+  liso: ['Liso', () => ''],
+  listras_verticais: ['Listras verticais', (c) => [20, 44, 68].map((x) => retangulo(x, 0, 12, 100, c)).join('')],
+  listras_horizontais: ['Listras horizontais', (c) => [20, 44, 68].map((y) => retangulo(0, y, 100, 12, c)).join('')],
+  faixa_diagonal: ['Faixa diagonal', (c) => `<polygon points="-5,72 -5,48 105,8 105,32" fill="${c}"/>`],
+  faixa_horizontal: ['Faixa', (c) => retangulo(0, 38, 100, 24, c)],
+  metades: ['Metades', (c) => retangulo(50, 0, 50, 100, c)],
+  quartos: ['Quartos', (c) => retangulo(50, 0, 50, 50, c) + retangulo(0, 50, 50, 50, c)],
+  chevron: ['Chevron', (c) => `<polygon points="0,22 50,58 100,22 100,44 50,80 0,44" fill="${c}"/>`],
+  chefe: ['Topo', (c) => retangulo(0, 0, 100, 30, c)],
+  cruz: ['Cruz', (c) => retangulo(42, 0, 16, 100, c) + retangulo(0, 36, 100, 16, c)],
+};
+const pontosDaEstrela = (cx, cy, raio) => [...Array(10).keys()].map((i) => {
+  const r = i % 2 ? raio * 0.42 : raio, a = (Math.PI / 5) * i - Math.PI / 2;
+  return `${(cx + r * Math.cos(a)).toFixed(1)},${(cy + r * Math.sin(a)).toFixed(1)}`;
+}).join(' ');
+const estrela = (cx, cy, raio) => `<polygon points="${pontosDaEstrela(cx, cy, raio)}"/>`;
+// Símbolo: [nome, desenho]. Recebe a cor do símbolo, a do fundo e o nome do time (para a letra).
+const SIMBOLOS_DE_ESCUDO = {
+  nenhum: ['Sem símbolo', () => ''],
+  letra: ['Inicial do nome', (c, fundo, nome) => `<text x="50" y="65" text-anchor="middle" font-size="44" font-weight="800" font-family="system-ui,sans-serif">${texto((nome.trim()[0] ?? 'R').toUpperCase())}</text>`],
+  estrela: ['Estrela', () => estrela(50, 50, 22)],
+  tres_estrelas: ['Três estrelas', () => estrela(30, 54, 11) + estrela(50, 42, 11) + estrela(70, 54, 11)],
+  bola: ['Bola', (c, fundo) => {
+    const ponta = (r, i) => { const a = (2 * Math.PI / 5) * i - Math.PI / 2; return [(50 + r * Math.cos(a)).toFixed(1), (50 + r * Math.sin(a)).toFixed(1)]; };
+    return `<circle cx="50" cy="50" r="18"/><g stroke="none" fill="${fundo}"><polygon points="${[0, 1, 2, 3, 4].map((i) => ponta(7, i).join(',')).join(' ')}"/></g>`
+      + [0, 1, 2, 3, 4].map((i) => `<line x1="${ponta(7, i)[0]}" y1="${ponta(7, i)[1]}" x2="${ponta(18, i)[0]}" y2="${ponta(18, i)[1]}" stroke="${fundo}" stroke-width="2.2"/>`).join('');
+  }],
+  coroa: ['Coroa', () => '<path d="M30 60L26 38L38 49L50 32L62 49L74 38L70 60Z"/><rect x="30" y="63" width="40" height="6"/>'],
+  raio: ['Raio', () => '<polygon points="57,26 35,54 48,54 42,76 66,46 52,46"/>'],
+  diamante: ['Diamante', () => '<polygon points="50,28 70,50 50,72 30,50"/>'],
+  anel: ['Anel', (c) => `<circle cx="50" cy="50" r="14" fill="none" stroke="${c}" stroke-width="7"/>`],
+  montanha: ['Montanha', () => '<polygon points="26,68 43,38 52,52 60,43 76,68"/>'],
+  coracao: ['Coração', () => '<path d="M50 72C28 56 28 34 41 34C47 34 50 39 50 43C50 39 53 34 59 34C72 34 72 56 50 72Z"/>'],
+};
+let escudosDesenhados = 0;
+// O escudo em SVG. Cores: fundo, detalhe e símbolo (que também faz o contorno).
+function escudoSvg(e, tamanho = 20, nome = '') {
+  const recorte = `recorte-${++escudosDesenhados}`;
+  const [fundo, detalhe, simbolo] = e.cores.map(texto);
+  const contorno = (FORMATOS_DE_ESCUDO[e.formato] ?? FORMATOS_DE_ESCUDO.classico)[1];
+  const padrao = (PADROES_DE_ESCUDO[e.padrao] ?? PADROES_DE_ESCUDO.liso)[1](detalhe);
+  const desenho = (SIMBOLOS_DE_ESCUDO[e.simbolo] ?? SIMBOLOS_DE_ESCUDO.nenhum)[1](simbolo, fundo, nome);
+  return `<svg class="escudo-do-time" width="${tamanho}" height="${tamanho}" viewBox="-3 -3 106 106" aria-hidden="true"><clipPath id="${recorte}"><path d="${contorno}"/></clipPath><g clip-path="url(#${recorte})"><rect width="100" height="100" fill="${fundo}"/>${padrao}</g><path d="${contorno}" fill="none" stroke="${simbolo}" stroke-width="5" stroke-linejoin="round"/><g fill="${simbolo}" stroke="${fundo}" stroke-width="2.5" paint-order="stroke" stroke-linejoin="round">${desenho}</g></svg>`;
+}
+const CORES_DE_ESCUDO = ['#0b6b3a', '#c8102e', '#0a3d91', '#f2c230', '#111111', '#ffffff', '#6a1b9a', '#e65100', '#00838f', '#7b1e1e', '#8bc34a', '#f48fb1'];
+// Monta um escudo a partir de um número: o mesmo número dá sempre o mesmo escudo.
+function escudoDoNumero(n) {
+  let x = n >>> 0;
+  const sorteio = (lista) => { x = (Math.imul(x, 1664525) + 1013904223) >>> 0; return lista[(x >>> 8) % lista.length]; };
+  const fundo = sorteio(CORES_DE_ESCUDO);
+  const detalhe = sorteio(CORES_DE_ESCUDO.filter((c) => c !== fundo));
+  // O símbolo sai numa cor que se destaque do fundo e do detalhe.
+  const brilho = (c) => (parseInt(c.slice(1, 3), 16) * 299 + parseInt(c.slice(3, 5), 16) * 587 + parseInt(c.slice(5, 7), 16) * 114) / 1000;
+  const simbolo = sorteio(CORES_DE_ESCUDO.filter((c) => Math.abs(brilho(c) - brilho(fundo)) > 70 && Math.abs(brilho(c) - brilho(detalhe)) > 40));
+  return { formato: sorteio(Object.keys(FORMATOS_DE_ESCUDO)), padrao: sorteio(Object.keys(PADROES_DE_ESCUDO)), simbolo: sorteio(Object.keys(SIMBOLOS_DE_ESCUDO)), cores: [fundo, detalhe, simbolo] };
+}
+// Time que ainda não escolheu escudo ganha um, sempre o mesmo, tirado do seu identificador.
+const escudoPadrao = (semente) => escudoDoNumero([...String(semente)].reduce((h, c) => Math.imul(h ^ c.charCodeAt(0), 16777619), 2166136261));
+const escudoDe = (t, tamanho = 20) => escudoSvg(t.escudo ?? escudoPadrao(t.time_id ?? t.nome), tamanho, t.nome ?? '');
+const escudoNoTorneio = (s, id) => (s.times[id] ? escudoDe({ ...s.times[id], time_id: id }, 18) : '');
+
+// O editor de escudo dentro do diálogo do time: cada peça mostra o escudo atual com aquela troca.
+let escudoEmEdicao = null;
+function desenharEditorDeEscudo() {
+  const e = escudoEmEdicao, nome = $('dialogo-nome').value;
+  $('escudo-previa').innerHTML = escudoSvg(e, 104, nome);
+  for (const [campo, alvo, pecas] of [['formato', 'escudo-formatos', FORMATOS_DE_ESCUDO], ['padrao', 'escudo-padroes', PADROES_DE_ESCUDO], ['simbolo', 'escudo-simbolos', SIMBOLOS_DE_ESCUDO]]) {
+    $(alvo).innerHTML = Object.entries(pecas).map(([chave, [rotulo]]) => `<button type="button" data-peca="${campo}:${chave}" title="${rotulo}" aria-label="${rotulo}" class="${e[campo] === chave ? 'ativa' : ''}">${escudoSvg({ ...e, [campo]: chave }, 30, nome)}</button>`).join('');
+  }
+  e.cores.forEach((cor, i) => { $(`escudo-cor-${i}`).value = cor; });
+}
+
+// Abre o diálogo de nome, escudo e etiqueta; devolve o que foi preenchido, ou null se cancelou.
 function pedirDadosDoTime(titulo, atual) {
   $('dialogo-titulo').textContent = titulo;
   $('dialogo-nome').value = atual?.nome ?? '';
   $('dialogo-etiqueta').value = atual?.etiqueta ?? '';
   const dialogo = $('dialogo-time');
+  // Time novo começa com um escudo sorteado; o que já existe, com o seu (ou o que a tela vinha mostrando).
+  escudoEmEdicao = structuredClone(atual ? atual.escudo ?? escudoPadrao(atual.time_id) : escudoDoNumero(Math.random() * 2 ** 32));
+  desenharEditorDeEscudo();
+  dialogo.onclick = (evento) => {
+    const peca = evento.target.closest?.('[data-peca]');
+    if (peca) { const [campo, chave] = peca.dataset.peca.split(':'); escudoEmEdicao[campo] = chave; return desenharEditorDeEscudo(); }
+    if (evento.target.id === 'escudo-sortear') { escudoEmEdicao = escudoDoNumero(Math.random() * 2 ** 32); desenharEditorDeEscudo(); }
+  };
+  dialogo.oninput = (evento) => {
+    const cor = /^escudo-cor-(\d)$/.exec(evento.target.id);
+    if (cor) escudoEmEdicao.cores[Number(cor[1])] = evento.target.value;
+    if (cor || evento.target.id === 'dialogo-nome') desenharEditorDeEscudo();
+  };
   dialogo.returnValue = 'cancelar';
   dialogo.showModal();
   return new Promise((resolver) => dialogo.addEventListener('close', () => {
     const nome = $('dialogo-nome').value.trim();
-    resolver(dialogo.returnValue === 'ok' && nome ? { nome, etiqueta: $('dialogo-etiqueta').value || null } : null);
+    resolver(dialogo.returnValue === 'ok' && nome ? { nome, etiqueta: $('dialogo-etiqueta').value || null, escudo: escudoEmEdicao } : null);
   }, { once: true }));
 }
 
@@ -614,7 +736,7 @@ async function desenharRanking() {
   // Antes de a primeira rodada do jogo começar, ninguém tem pontos: o título não cita rodada.
   const semRodada = r.times.every((t) => t.pontos_rodada === null);
   $('titulo-ranking').textContent = semRodada ? 'Meus times' : `Meus times, rodada ${r.rodada}${r.definitiva ? '' : ' (parcial)'}`;
-  $('ranking').innerHTML = r.times.map((t) => `<tr${t.time_id === estado.time?.time_id ? ' style="background:var(--marca-clara)"' : ''}><td class="n">${t.posicao}</td><td>${texto(t.nome)}</td><td>${t.etiqueta ? `<span class="etiqueta">${ETIQUETAS[t.etiqueta]}</span>` : ''}</td><td>${situacaoDe(t.time_id)}</td><td class="n">${t.pontos_rodada === null ? '–' : moeda(t.pontos_rodada)}</td><td class="n"><b>${moeda(t.pontos_total)}</b></td><td class="n">${moeda(t.patrimonio)}</td><td style="white-space:nowrap"><button class="mini" data-abrir-time="${texto(t.time_id)}" data-ir="escalacao">Escalar</button> <button class="mini" data-abrir-time="${texto(t.time_id)}" data-ir="parciais">Pontuação</button> <button class="mini" data-abrir-time="${texto(t.time_id)}" data-ir="editar" title="Mudar o nome ou a etiqueta">Editar</button></td></tr>`).join('') || '<tr><td colspan="8" class="aviso">Nenhum time ainda.</td></tr>';
+  $('ranking').innerHTML = r.times.map((t) => `<tr${t.time_id === estado.time?.time_id ? ' style="background:var(--marca-clara)"' : ''}><td class="n">${t.posicao}</td><td>${escudoDe(t, 24)}${texto(t.nome)}</td><td>${t.etiqueta ? `<span class="etiqueta">${ETIQUETAS[t.etiqueta]}</span>` : ''}</td><td>${situacaoDe(t.time_id)}</td><td class="n">${t.pontos_rodada === null ? '–' : moeda(t.pontos_rodada)}</td><td class="n"><b>${moeda(t.pontos_total)}</b></td><td class="n">${moeda(t.patrimonio)}</td><td style="white-space:nowrap"><button class="mini" data-abrir-time="${texto(t.time_id)}" data-ir="escalacao">Escalar</button> <button class="mini" data-abrir-time="${texto(t.time_id)}" data-ir="parciais">Pontuação</button> <button class="mini" data-abrir-time="${texto(t.time_id)}" data-ir="editar" title="Mudar o nome ou a etiqueta">Editar</button></td></tr>`).join('') || '<tr><td colspan="8" class="aviso">Nenhum time ainda.</td></tr>';
 }
 
 async function desenharPartidas() {
@@ -652,7 +774,7 @@ function ladoDoDuelo(id, pontos, duelo, s, aoVivo) {
   if (id === null) return '<div class="lado vago">folga</div>';
   if (id === undefined) return '<div class="lado vago">a definir</div>';
   const classes = ['lado', duelo.vencedor === id ? 'venceu' : duelo.vencedor ? 'perdeu' : '', estado.meusTimes.has(id) ? 'meu' : '', aoVivo ? 'ao-vivo' : ''].filter(Boolean).join(' ');
-  return `<div class="${classes}"><span class="nome">${texto(s.times[id]?.nome ?? id)}</span><b>${pontosOuVazio(aoVivo ? s.parciais[id] : pontos)}</b></div>`;
+  return `<div class="${classes}"><span class="nome">${escudoNoTorneio(s, id)}${texto(s.times[id]?.nome ?? id)}</span><b>${pontosOuVazio(aoVivo ? s.parciais[id] : pontos)}</b></div>`;
 }
 
 function chaveDoTorneio(s, chave = s.mata_mata) {
@@ -667,7 +789,7 @@ function chaveDoTorneio(s, chave = s.mata_mata) {
 
 function tabelaDoGrupo(g, s, classificados) {
   return `<table><thead><tr><th class="n">#</th><th>Time</th><th class="n" title="Pontos">P</th><th class="n" title="Jogos">J</th><th class="n" title="Vitórias">V</th><th class="n" title="Empates">E</th><th class="n" title="Derrotas">D</th><th class="n" title="Soma das pontuações">Soma</th></tr></thead><tbody>${g.classificacao.map((l) =>
-    `<tr class="${l.posicao <= classificados ? 'classificado' : ''}${estado.meusTimes.has(l.time_id) ? ' meu' : ''}"><td class="n">${l.posicao}</td><td><span class="nome">${texto(s.times[l.time_id]?.nome ?? l.time_id)}</span></td><td class="n"><b>${l.pontos}</b></td><td class="n">${l.jogos}</td><td class="n">${l.vitorias}</td><td class="n">${l.empates}</td><td class="n">${l.derrotas}</td><td class="n">${moeda(l.soma)}</td></tr>`).join('')}</tbody></table>`;
+    `<tr class="${l.posicao <= classificados ? 'classificado' : ''}${estado.meusTimes.has(l.time_id) ? ' meu' : ''}"><td class="n">${l.posicao}</td><td><span class="nome">${escudoNoTorneio(s, l.time_id)}${texto(s.times[l.time_id]?.nome ?? l.time_id)}</span></td><td class="n"><b>${l.pontos}</b></td><td class="n">${l.jogos}</td><td class="n">${l.vitorias}</td><td class="n">${l.empates}</td><td class="n">${l.derrotas}</td><td class="n">${moeda(l.soma)}</td></tr>`).join('')}</tbody></table>`;
 }
 
 // Grupo da copa: não há duelo, vale a soma da pontuação dos quatro nas rodadas da fase.
@@ -682,7 +804,7 @@ function grupoDaCopa(g, s) {
     const aoVivo = Boolean(s.parciais) && rodadas.includes(s.rodada_atual);
     const porRodada = g.pontos_por_rodada[l.time_id].map((p, i) => (p === null && aoVivo && rodadas[i] === s.rodada_atual ? `<td class="n placar">${moeda(s.parciais[l.time_id])}</td>` : `<td class="n">${pontosOuVazio(p) || '–'}</td>`));
     const total = aoVivo ? l.soma + s.parciais[l.time_id] : l.soma;
-    return `<tr class="${g.completa && l.posicao <= 2 ? 'classificado' : ''}${estado.meusTimes.has(l.time_id) ? ' meu' : ''}${aoVivo ? ' ao-vivo' : ''}"><td class="n">${l.posicao}</td><td><span class="nome">${texto(s.times[l.time_id]?.nome ?? l.time_id)}</span></td>${rodadas.length > 1 ? porRodada.join('') : ''}<td class="n placar">${l.jogos || aoVivo ? moeda(total) : '–'}</td></tr>`;
+    return `<tr class="${g.completa && l.posicao <= 2 ? 'classificado' : ''}${estado.meusTimes.has(l.time_id) ? ' meu' : ''}${aoVivo ? ' ao-vivo' : ''}"><td class="n">${l.posicao}</td><td><span class="nome">${escudoNoTorneio(s, l.time_id)}${texto(s.times[l.time_id]?.nome ?? l.time_id)}</span></td>${rodadas.length > 1 ? porRodada.join('') : ''}<td class="n placar">${l.jogos || aoVivo ? moeda(total) : '–'}</td></tr>`;
   }).join('')}</tbody></table>`;
 }
 
@@ -690,7 +812,7 @@ function jogosDoGrupo(jogos, s, comRodada) {
   return `<table class="jogos-do-torneio"><tbody>${jogos.map((j) => {
     const aoVivo = Boolean(s.parciais) && j.rodada === s.rodada_atual && j.pontos_a === null;
     const [pa, pb] = aoVivo ? [s.parciais[j.a], s.parciais[j.b]] : [j.pontos_a, j.pontos_b];
-    const nome = (id) => `<span class="${estado.meusTimes.has(id) ? 'meu' : ''}"><span class="nome">${texto(s.times[id]?.nome ?? id)}</span></span>`;
+    const nome = (id) => `<span class="${estado.meusTimes.has(id) ? 'meu' : ''}"><span class="nome">${escudoNoTorneio(s, id)}${texto(s.times[id]?.nome ?? id)}</span></span>`;
     const forte = (id, meu, outro) => (meu !== null && outro !== null && meu > outro ? `<b>${nome(id)}</b>` : nome(id));
     return `<tr class="${aoVivo ? 'ao-vivo' : ''}">${comRodada ? `<td class="da-rodada">rodada ${j.rodada}</td>` : ''}<td style="text-align:right">${forte(j.a, pa, pb)}</td><td class="placar">${pa === null ? '×' : `${moeda(pa)} × ${moeda(pb)}`}</td><td>${forte(j.b, pb, pa)}</td></tr>`;
   }).join('')}</tbody></table>`;
@@ -745,7 +867,7 @@ function escolherTimesParaInscrever(t) {
     const situacao = fora ? `<small class="aviso erro">Fora das regras: ${x.fora_das_regras.map((i) => IRREGULARIDADES[i] ?? i).join(', ')}</small>`
       : x.escalado ? `<small class="aviso">Escalado${x.custo === null ? '' : ` · custo ${moeda(x.custo)}`}</small>`
       : `<small class="aviso">Ainda não escalado${t.restricoes ? ': vai escalar já com as regras do torneio' : ''}</small>`;
-    return `<label class="${fora ? 'fora' : ''}"><input type="checkbox" value="${texto(x.time_id)}"${fora ? ' disabled' : ''}${!fora && aptos.length === 1 ? ' checked' : ''}><span class="dados"><span class="nome">${texto(x.nome)}</span>${x.etiqueta ? ` <span class="etiqueta">${texto(x.etiqueta)}</span>` : ''}${situacao}</span></label>`;
+    return `<label class="${fora ? 'fora' : ''}"><input type="checkbox" value="${texto(x.time_id)}"${fora ? ' disabled' : ''}${!fora && aptos.length === 1 ? ' checked' : ''}>${escudoDe(x, 34)}<span class="dados"><span class="nome">${texto(x.nome)}</span>${x.etiqueta ? ` <span class="etiqueta">${texto(x.etiqueta)}</span>` : ''}${situacao}</span></label>`;
   };
   const lista = $('inscricao-times');
   lista.innerHTML = [...aptos, ...livres.filter((x) => x.fora_das_regras.length > 0)].map(linha).join('');
@@ -788,7 +910,7 @@ function tabelaDeValorizacao(s) {
   const comSinal = (v) => (v === null ? '–' : `<span class="${v > 0 ? 'alta' : v < 0 ? 'baixa' : ''}">${v > 0 ? '+' : ''}${moeda(v)}</span>`);
   const porRodada = rodadas.length > 1 && rodadas.length <= 8;
   return `<div class="estreito"><table><thead><tr><th class="n">#</th><th>Time</th>${porRodada ? rodadas.map((r) => `<th class="n">R${r}</th>`).join('') : ''}<th class="n">Valorização</th><th class="n" title="Soma dos pontos no período: é o desempate">Pontos</th></tr></thead><tbody>${s.valorizacao.map((l) =>
-    `<tr class="${estado.meusTimes.has(l.time_id) ? 'meu' : ''}"><td class="n">${l.posicao}</td><td><span class="nome">${texto(s.times[l.time_id]?.nome ?? l.time_id)}</span></td>${porRodada ? l.por_rodada.map((v) => `<td class="n">${comSinal(v)}</td>`).join('') : ''}<td class="n"><b>${comSinal(l.valorizacao)}</b></td><td class="n">${moeda(l.pontos)}</td></tr>`).join('')}</tbody></table>
+    `<tr class="${estado.meusTimes.has(l.time_id) ? 'meu' : ''}"><td class="n">${l.posicao}</td><td><span class="nome">${escudoNoTorneio(s, l.time_id)}${texto(s.times[l.time_id]?.nome ?? l.time_id)}</span></td>${porRodada ? l.por_rodada.map((v) => `<td class="n">${comSinal(v)}</td>`).join('') : ''}<td class="n"><b>${comSinal(l.valorizacao)}</b></td><td class="n">${moeda(l.pontos)}</td></tr>`).join('')}</tbody></table>
     <p class="aviso">Vale a soma, em moedas, do que os titulares do time valorizaram em cada rodada fechada do torneio. Empate: mais pontos no período; depois, sorteio. A rodada em andamento só entra quando fecha.</p></div>`;
 }
 
@@ -807,7 +929,7 @@ async function desenharTorneios() {
   const cabecalho = `${capaDoTorneio(t, 'grande')}<div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:6px"><h3 style="margin:0;font-size:17px">${texto(t.nome)}</h3><span class="selo ${t.situacao}">${SITUACOES_DO_TORNEIO[t.situacao]}</span><button class="mini" data-copiar-torneio="${texto(t.torneio_id)}" style="margin-left:auto" title="Copia um link que abre este torneio">Copiar link</button>${t.criado_por === dono ? `<button class="mini" data-editar-torneio="${texto(t.torneio_id)}">Editar</button><button class="mini" data-excluir-torneio="${texto(t.torneio_id)}">Excluir</button>` : ''}</div>
     <p class="aviso" style="margin-top:0">${etiquetasDoTorneio(t)} ${periodoDoTorneio(t)} · ${t.times.length} time${t.times.length === 1 ? '' : 's'} · criado por ${texto(t.criado_por)}</p>${t.descricao ? `<p class="estreito" style="white-space:pre-line;margin-top:0">${texto(t.descricao)}</p>` : ''}`;
   if (t.situacao === 'inscricoes' || t.situacao === 'nao_formado') {
-    const inscritos = t.inscritos.map((i) => `<tr class="${estado.meusTimes.has(i.time_id) ? 'meu' : ''}"><td><span class="nome">${texto(i.nome)}</span></td><td class="aviso">${texto(i.dono)}</td><td>${i.escalado ? '<span class="etiqueta">escalado</span>' : '<span class="etiqueta" style="background:#fbe4e2;color:var(--alerta)">não escalado</span>'}</td><td style="text-align:right">${t.inscricoes_abertas && estado.meusTimes.has(i.time_id) ? `<button class="mini" data-retirar-do-torneio="${texto(t.torneio_id)}" data-time="${texto(i.time_id)}">Retirar</button>` : ''}</td></tr>`).join('') || '<tr><td class="aviso">Nenhum time inscrito ainda.</td></tr>';
+    const inscritos = t.inscritos.map((i) => `<tr class="${estado.meusTimes.has(i.time_id) ? 'meu' : ''}"><td><span class="nome">${escudoDe(i, 22)}${texto(i.nome)}</span></td><td class="aviso">${texto(i.dono)}</td><td>${i.escalado ? '<span class="etiqueta">escalado</span>' : '<span class="etiqueta" style="background:#fbe4e2;color:var(--alerta)">não escalado</span>'}</td><td style="text-align:right">${t.inscricoes_abertas && estado.meusTimes.has(i.time_id) ? `<button class="mini" data-retirar-do-torneio="${texto(t.torneio_id)}" data-time="${texto(i.time_id)}">Retirar</button>` : ''}</td></tr>`).join('') || '<tr><td class="aviso">Nenhum time inscrito ainda.</td></tr>';
     const aviso = t.situacao === 'nao_formado'
       ? `<p class="aviso erro">O torneio não foi formado: a inscrição fechou sem completar o formato. ${texto(t.problema ?? '')}</p>`
       : `<p class="aviso">Inscrições abertas até o fechamento do mercado da rodada ${t.rodada_inicial}${t.formato === 'valorizacao' ? '' : '; o sorteio sai nesse fechamento'}.${t.problema ? ` <span class="aviso erro">Ainda não fecha o formato: ${texto(t.problema)}</span>` : ''}</p>`;

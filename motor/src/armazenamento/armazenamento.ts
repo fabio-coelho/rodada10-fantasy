@@ -88,12 +88,28 @@ export interface LimitesDeEscalacao {
   precoMaximoPorAtleta?: number;
 }
 
+/**
+ * Escudo do time, montado de peças: um formato, um desenho de fundo, um símbolo e três cores
+ * (fundo, detalhe e símbolo com contorno). O motor só guarda a escolha; quem desenha é a tela.
+ */
+export const FORMATOS_DE_ESCUDO = ['classico', 'suico', 'circulo', 'pontudo', 'hexagono', 'losango', 'oval', 'ameias', 'quadrado'] as const;
+export const PADROES_DE_ESCUDO = ['liso', 'listras_verticais', 'listras_horizontais', 'faixa_diagonal', 'faixa_horizontal', 'metades', 'quartos', 'chevron', 'chefe', 'cruz'] as const;
+export const SIMBOLOS_DE_ESCUDO = ['nenhum', 'letra', 'estrela', 'bola', 'coroa', 'raio', 'diamante', 'anel', 'montanha', 'coracao', 'tres_estrelas'] as const;
+export interface EscudoDoTime {
+  formato: (typeof FORMATOS_DE_ESCUDO)[number];
+  padrao: (typeof PADROES_DE_ESCUDO)[number];
+  simbolo: (typeof SIMBOLOS_DE_ESCUDO)[number];
+  /** Fundo, detalhe e símbolo, em "#rrggbb". */
+  cores: [string, string, string];
+}
+
 export interface Time {
   id: string;
   competicao: string;
   dono: string;
   nome: string;
   etiqueta?: EtiquetaDeTime;
+  escudo?: EscudoDoTime;
   limites?: LimitesDeEscalacao;
   /** Saldo mais o valor dos titulares escalados. Fica no mesmo documento da escalação. */
   patrimonio: number;
