@@ -55,10 +55,23 @@ test('vitrine: criar, inscrever até o início e torneio de valorização', asyn
   const capa = 'data:image/png;base64,iVBORw0KGgo=';
   const livre = (await chamar('POST', '/torneios', { nome: 'Valorização', descricao: '  Duas rodadas.\nVence quem mais valoriza. ', capa, criado_por: 'u2', formato: 'valorizacao', rodada_inicial: 1, rodadas: 2 })).json;
   assert.deepEqual([livre.descricao, livre.capa, comTeto.json.descricao, comTeto.json.capa], ['Duas rodadas.\nVence quem mais valoriza.', capa, null, null]);
+  // Edição sem inscritos: tudo muda, inclusive formato e regras.
+  const editado = await chamar('PATCH', `/torneios/${livre.torneio_id}`, { nome: 'Copa?', formato: 'copa', rodadas_de_grupos: 2, restricoes: { maximo_por_clube: 3 }, descricao: '' });
+  assert.deepEqual([editado.status, editado.json.nome, editado.json.formato, editado.json.rodadas, editado.json.rodadas_de_grupos, editado.json.restricoes.maximo_por_clube, editado.json.descricao, editado.json.capa],
+    [200, 'Copa?', 'copa', null, 2, 3, null, capa]);
+  assert.equal((await chamar('PATCH', `/torneios/${livre.torneio_id}`, { rodada_inicial: 0 })).status, 400);
+  const devolta = (await chamar('PATCH', `/torneios/${livre.torneio_id}`, { nome: 'Valorização', formato: 'valorizacao', rodadas: 2, restricoes: null, descricao: 'Duas rodadas.' })).json;
+  assert.deepEqual([devolta.formato, devolta.rodadas, devolta.rodadas_de_grupos, devolta.restricoes, devolta.criado_por], ['valorizacao', 2, null, null, 'u2']);
   for (const ruim of [{ capa: 'https://exemplo.com/capa.png' }, { capa: 'data:text/html;base64,PGI+' }, { descricao: 'x'.repeat(2001) }]) {
     assert.equal((await chamar('POST', '/torneios', { nome: 'Ruim', criado_por: 'u2', formato: 'valorizacao', rodada_inicial: 1, ...ruim })).status, 400);
   }
   for (const time of [a, b, c, a]) assert.equal((await chamar('POST', `/torneios/${livre.torneio_id}/inscricoes`, { time_id: time.id })).status, 200);
+  // Com times inscritos: nome, descrição e capa ainda mudam; o resto, não.
+  const travado = await chamar('PATCH', `/torneios/${livre.torneio_id}`, { rodadas: 5 });
+  assert.deepEqual([travado.status, travado.json.erro], [422, 'torneio_invalido']);
+  const retocado = (await chamar('PATCH', `/torneios/${livre.torneio_id}`, { descricao: 'Nova descrição', capa: '' })).json;
+  assert.deepEqual([retocado.descricao, retocado.capa, retocado.rodadas, retocado.times.length], ['Nova descrição', null, 2, 3]);
+  assert.equal((await chamar('PATCH', '/torneios/nao-existe', { nome: 'x' })).status, 404);
   const vitrine = (await chamar('GET', '/torneios')).json.torneios;
   assert.deepEqual(vitrine.map((t: any) => [t.nome, t.times.length, t.situacao, t.rodada_final]), [['Teto 50', 0, 'inscricoes', null], ['Valorização', 3, 'inscricoes', 2]]);
   const aberto = (await chamar('GET', `/torneios/${livre.torneio_id}`)).json;

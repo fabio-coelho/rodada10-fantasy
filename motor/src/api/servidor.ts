@@ -10,6 +10,7 @@ import {
   ErroDeJogo,
   MAXIMO_DE_TIMES_NO_TORNEIO,
   type CodigoDeErro,
+  type DadosDoTorneio,
   type FormatoDeTorneio,
   type Jogo,
   type RestricoesDoTorneio,
@@ -49,6 +50,9 @@ import {
  *   GET    /torneios                          todos, com situação: inscricoes | em_andamento | encerrado | nao_formado
  *   POST   /torneios                          { nome, descricao?, capa? (data:image/..., até 80 mil caracteres), criado_por, formato, rodada_inicial, rodadas?, returno?, repescagem?,
  *                                               rodadas_de_grupos?, restricoes? }   formato: mata_mata | pontos_corridos | copa | valorizacao
+ *   PATCH  /torneios/:id                      os mesmos campos da criação, só os que mudam. Nome, descrição e capa
+ *                                             mudam sempre (texto vazio tira descrição ou capa); o resto, só com a
+ *                                             inscrição aberta e nenhum time inscrito (senão 422 torneio_invalido)
  *   GET    /torneios/:id                      definição, inscritos e, fechada a inscrição, o andamento
  *   DELETE /torneios/:id
  *   POST   /torneios/:id/inscricoes           { time_id }   até o fechamento do mercado da rodada de início; 422 se o
@@ -159,6 +163,45 @@ const torneioDaApi = (v: TorneioDaVitrine) => ({
   // inscricoes | em_andamento | encerrado | nao_formado
   situacao: v.situacao,
 });
+/**
+ * A definição do torneio vinda do pedido. Na criação, nome, formato e rodada
+ * de início são obrigatórios; na edição (parcial) só entra o que veio.
+ */
+function dadosDoTorneio(corpo: Record<string, unknown>, parcial: boolean): Partial<DadosDoTorneio> {
+  const veio = (campo: string) => corpo[campo] !== undefined && corpo[campo] !== null;
+  const dados: Partial<DadosDoTorneio> = {};
+  if (!parcial || veio('nome')) dados.nome = texto(corpo.nome, 'nome').slice(0, 60);
+  if (corpo.descricao !== undefined) {
+    const descricao = corpo.descricao ?? '';
+    if (typeof descricao !== 'string' || descricao.length > MAXIMO_DA_DESCRICAO) throw new ErroHttp(400, 'campo_invalido: descricao');
+    dados.descricao = descricao.trim();
+  }
+  if (corpo.capa !== undefined) {
+    const capa = corpo.capa ?? '';
+    // A capa vem pronta da tela, já reduzida: só imagem embutida e pequena.
+    if (typeof capa !== 'string' || capa.length > MAXIMO_DA_CAPA || (capa !== '' && !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(capa))) {
+      throw new ErroHttp(400, 'campo_invalido: capa');
+    }
+    dados.capa = capa;
+  }
+  if (!parcial || veio('formato')) {
+    if (!FORMATOS_DE_TORNEIO.includes(corpo.formato as FormatoDeTorneio)) throw new ErroHttp(400, 'campo_invalido: formato');
+    dados.formato = corpo.formato as FormatoDeTorneio;
+  }
+  const inteiro = (campo: string): number => {
+    const numero = Number(corpo[campo]);
+    if (!Number.isInteger(numero) || numero < 1) throw new ErroHttp(400, `campo_invalido: ${campo}`);
+    return numero;
+  };
+  if (!parcial || veio('rodada_inicial')) dados.rodadaInicial = inteiro('rodada_inicial');
+  if (veio('rodadas')) dados.rodadas = inteiro('rodadas');
+  if (veio('rodadas_de_grupos')) dados.rodadasDeGrupos = inteiro('rodadas_de_grupos');
+  if (corpo.returno !== undefined) dados.returno = corpo.returno === true;
+  if (corpo.repescagem !== undefined) dados.repescagem = corpo.repescagem === true;
+  // Na edição, restricoes: null tira as regras.
+  if (corpo.restricoes !== undefined) dados.restricoes = restricoesDoTorneio(corpo.restricoes);
+  return dados;
+}
 const linhaDaApi = (l: Linha, i: number) => ({
   posicao: i + 1,
   time_id: l.timeId,
@@ -401,38 +444,11 @@ async function rotear(jogo: Jogo, metodo: string, url: URL, req: IncomingMessage
       return [200, { torneios: (await jogo.torneiosDaVitrine()).map(torneioDaApi) }];
     case 'POST /torneios': {
       const corpo = await corpoJson(req);
-      const formato = corpo.formato as FormatoDeTorneio;
-      if (!FORMATOS_DE_TORNEIO.includes(formato)) throw new ErroHttp(400, 'campo_invalido: formato');
-      const rodadaInicial = Number(corpo.rodada_inicial);
-      if (!Number.isInteger(rodadaInicial) || rodadaInicial < 1) throw new ErroHttp(400, 'campo_invalido: rodada_inicial');
-      const inteiro = (campo: string): number | undefined => {
-        if (corpo[campo] === undefined || corpo[campo] === null) return undefined;
-        const numero = Number(corpo[campo]);
-        if (!Number.isInteger(numero) || numero < 1) throw new ErroHttp(400, `campo_invalido: ${campo}`);
-        return numero;
-      };
-      const descricao = corpo.descricao === undefined || corpo.descricao === null ? '' : corpo.descricao;
-      if (typeof descricao !== 'string' || descricao.length > MAXIMO_DA_DESCRICAO) throw new ErroHttp(400, 'campo_invalido: descricao');
-      const capa = corpo.capa === undefined || corpo.capa === null ? '' : corpo.capa;
-      // A capa vem pronta da tela, já reduzida: só imagem embutida e pequena.
-      if (typeof capa !== 'string' || capa.length > MAXIMO_DA_CAPA || (capa !== '' && !/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(capa))) {
-        throw new ErroHttp(400, 'campo_invalido: capa');
-      }
-      const criado = await jogo.criarTorneio({
-        nome: texto(corpo.nome, 'nome').slice(0, 60),
-        descricao: descricao.trim(),
-        capa,
-        criadoPor: texto(corpo.criado_por, 'criado_por'),
-        formato,
-        rodadaInicial,
-        rodadas: inteiro('rodadas'),
-        rodadasDeGrupos: inteiro('rodadas_de_grupos'),
-        returno: corpo.returno === true,
-        repescagem: corpo.repescagem === true,
-        restricoes: restricoesDoTorneio(corpo.restricoes),
-      });
-      return [201, torneioDaApi(criado)];
+      const dados = dadosDoTorneio(corpo, false) as DadosDoTorneio;
+      return [201, torneioDaApi(await jogo.criarTorneio({ ...dados, criadoPor: texto(corpo.criado_por, 'criado_por') }))];
     }
+    case 'PATCH /torneios/:x':
+      return [200, torneioDaApi(await jogo.alterarTorneio(partes[1], dadosDoTorneio(await corpoJson(req), true)))];
     case 'GET /torneios/:x': {
       const t = await jogo.torneioDaVitrine(partes[1]);
       return [

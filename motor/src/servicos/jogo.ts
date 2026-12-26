@@ -87,6 +87,9 @@ export interface LinhaDeValorizacao {
   porRodada: (number | null)[];
 }
 
+/** O que o criador define num torneio guardado. */
+export type DadosDoTorneio = Pick<TorneioSalvo, 'nome' | 'descricao' | 'capa' | 'formato' | 'rodadaInicial' | 'rodadas' | 'returno' | 'repescagem' | 'rodadasDeGrupos' | 'restricoes'>;
+
 /** O torneio guardado e o que a vitrine precisa saber dele. */
 export interface TorneioDaVitrine {
   torneio: TorneioSalvo;
@@ -849,18 +852,26 @@ export class Jogo {
   }
 
   /** Cria um torneio sem inscritos. A rodada de início precisa estar com a inscrição ainda aberta. */
-  async criarTorneio(
-    dados: Pick<TorneioSalvo, 'nome' | 'descricao' | 'capa' | 'criadoPor' | 'formato' | 'rodadaInicial' | 'rodadas' | 'returno' | 'repescagem' | 'rodadasDeGrupos' | 'restricoes'>,
-  ): Promise<TorneioDaVitrine> {
+  async criarTorneio(dados: DadosDoTorneio & Pick<TorneioSalvo, 'criadoPor'>): Promise<TorneioDaVitrine> {
     const mercado = await this.mercado();
     const torneio: TorneioSalvo = {
       id: randomUUID(),
       competicao: this.competicao,
-      nome: dados.nome,
       criadoPor: dados.criadoPor,
+      criadoEm: new Date().toISOString(),
+      timeIds: [],
+      ...this.#definicao(dados, mercado),
+    };
+    await this.#arm.salvarTorneio(torneio);
+    return this.#daVitrine(torneio, mercado);
+  }
+
+  /** A parte do torneio que o criador define, já conferida e só com os campos do formato. */
+  #definicao(dados: DadosDoTorneio, mercado: Mercado): DadosDoTorneio {
+    const definicao: DadosDoTorneio = {
+      nome: dados.nome,
       ...(dados.descricao ? { descricao: dados.descricao } : {}),
       ...(dados.capa ? { capa: dados.capa } : {}),
-      criadoEm: new Date().toISOString(),
       formato: dados.formato,
       rodadaInicial: dados.rodadaInicial,
       ...(dados.formato === 'valorizacao' ? { rodadas: dados.rodadas ?? 1 } : {}),
@@ -868,12 +879,44 @@ export class Jogo {
       ...(dados.formato === 'mata_mata' && dados.repescagem ? { repescagem: true } : {}),
       ...(dados.formato === 'copa' ? { rodadasDeGrupos: dados.rodadasDeGrupos ?? 1 } : {}),
       ...(dados.restricoes && Object.keys(dados.restricoes).length > 0 ? { restricoes: dados.restricoes } : {}),
-      timeIds: [],
     };
-    if (!this.#inscricoesAbertas(torneio, mercado)) throw new ErroDeJogo('torneio_invalido', ['A rodada de início já está com o mercado fechado.']);
-    const duracao = torneio.rodadas ?? torneio.rodadasDeGrupos ?? 1;
+    if (!this.#inscricoesAbertas({ ...definicao, timeIds: [] } as unknown as TorneioSalvo, mercado)) {
+      throw new ErroDeJogo('torneio_invalido', ['A rodada de início já está com o mercado fechado.']);
+    }
+    const duracao = definicao.rodadas ?? definicao.rodadasDeGrupos ?? 1;
     if (!Number.isInteger(duracao) || duracao < 1 || duracao > MAXIMO_DE_RODADAS_DE_VALORIZACAO) {
       throw new ErroDeJogo('torneio_invalido', [`O número de rodadas vai de 1 a ${MAXIMO_DE_RODADAS_DE_VALORIZACAO}.`]);
+    }
+    return definicao;
+  }
+
+  /**
+   * Edita o torneio. Nome, descrição e capa mudam a qualquer momento (texto
+   * vazio tira a descrição ou a capa). Formato, rodadas e regras de escalação
+   * só mudam com a inscrição aberta e nenhum time inscrito, para ninguém ter
+   * entrado num torneio e ficar em outro.
+   */
+  async alterarTorneio(torneioId: string, mudancas: Partial<DadosDoTorneio>): Promise<TorneioDaVitrine> {
+    const mercado = await this.mercado();
+    const atual = await this.#torneioSalvo(torneioId);
+    const { nome, descricao, capa, ...estrutura } = mudancas;
+    const base = { id: atual.id, competicao: atual.competicao, criadoPor: atual.criadoPor, criadoEm: atual.criadoEm, timeIds: atual.timeIds, ...(atual.semente ? { semente: atual.semente } : {}) };
+    let torneio: TorneioSalvo;
+    if (Object.values(estrutura).some((v) => v !== undefined)) {
+      if (!this.#inscricoesAbertas(atual, mercado) || atual.timeIds.length > 0) {
+        throw new ErroDeJogo('torneio_invalido', ['Com times inscritos ou com a inscrição fechada, só dá para mudar nome, descrição e capa.']);
+      }
+      const definidas = Object.fromEntries(Object.entries(estrutura).filter(([, v]) => v !== undefined));
+      // Regras: o que vier substitui as anteriores por inteiro.
+      torneio = { ...base, ...this.#definicao({ ...atual, ...definidas }, mercado) };
+    } else {
+      torneio = atual;
+    }
+    if (nome !== undefined) torneio.nome = nome;
+    for (const [campo, valor] of [['descricao', descricao], ['capa', capa]] as const) {
+      if (valor === undefined) torneio[campo] = atual[campo];
+      else torneio[campo] = valor;
+      if (!torneio[campo]) delete torneio[campo];
     }
     await this.#arm.salvarTorneio(torneio);
     return this.#daVitrine(torneio, mercado);
