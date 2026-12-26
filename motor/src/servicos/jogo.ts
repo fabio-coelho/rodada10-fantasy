@@ -24,6 +24,7 @@ import {
   embaralhar,
   fasesDoMataMata,
   rodadasDaCopa,
+  RODADAS_DE_GRUPOS_PADRAO,
   rodadasDosPontosCorridos,
   situacaoDaChave,
   situacaoDaCopa,
@@ -708,7 +709,7 @@ export class Jogo {
         };
       } else {
         const copa = sortearCopa(ids, pedido.semente);
-        const deGrupos = pedido.rodadasDeGrupos ?? 1;
+        const deGrupos = pedido.rodadasDeGrupos ?? RODADAS_DE_GRUPOS_PADRAO;
         if (!Number.isInteger(deGrupos) || deGrupos < 1 || deGrupos > 38) throw new Error('A fase de grupos dura de 1 a 38 rodadas.');
         rodadas = rodadasDaCopa(ids.length, deGrupos);
         const rodadasDeGrupos = [...Array(deGrupos).keys()].map((i) => pedido.rodadaInicial + i);
@@ -877,7 +878,7 @@ export class Jogo {
       ...(dados.formato === 'valorizacao' ? { rodadas: dados.rodadas ?? 1 } : {}),
       ...(dados.formato === 'pontos_corridos' && dados.returno ? { returno: true } : {}),
       ...(dados.formato === 'mata_mata' && dados.repescagem ? { repescagem: true } : {}),
-      ...(dados.formato === 'copa' ? { rodadasDeGrupos: dados.rodadasDeGrupos ?? 1 } : {}),
+      ...(dados.formato === 'copa' ? { rodadasDeGrupos: dados.rodadasDeGrupos ?? RODADAS_DE_GRUPOS_PADRAO } : {}),
       ...(dados.restricoes && Object.keys(dados.restricoes).length > 0 ? { restricoes: dados.restricoes } : {}),
     };
     if (!this.#inscricoesAbertas({ ...definicao, timeIds: [] } as unknown as TorneioSalvo, mercado)) {
@@ -1156,7 +1157,7 @@ export function duracaoDoTorneio(t: Pick<TorneioSalvo, 'formato' | 'timeIds' | '
       return rodadasDosPontosCorridos(n, t.returno ?? false);
     }
     sortearCopa(t.timeIds, 'x');
-    return rodadasDaCopa(n, t.rodadasDeGrupos ?? 1);
+    return rodadasDaCopa(n, t.rodadasDeGrupos ?? RODADAS_DE_GRUPOS_PADRAO);
   } catch (erro) {
     return erro instanceof Error ? erro.message : String(erro);
   }

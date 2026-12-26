@@ -297,6 +297,9 @@ export function sortearCopa(timeIds: readonly string[], semente: string): Copa {
   return { grupos };
 }
 
+/** Rodadas da fase de grupos de uma copa quando o organizador não escolhe outra quantidade. */
+export const RODADAS_DE_GRUPOS_PADRAO = 3;
+
 /** Rodadas de uma copa com n times: as da fase de grupos mais as do mata-mata. */
 export const rodadasDaCopa = (n: number, rodadasDeGrupos = 1) => rodadasDeGrupos + fasesDoMataMata((n / TIMES_POR_GRUPO) * 2);
 

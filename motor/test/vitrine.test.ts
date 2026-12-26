@@ -62,6 +62,10 @@ test('vitrine: criar, inscrever até o início e torneio de valorização', asyn
   assert.equal((await chamar('PATCH', `/torneios/${livre.torneio_id}`, { rodada_inicial: 0 })).status, 400);
   const devolta = (await chamar('PATCH', `/torneios/${livre.torneio_id}`, { nome: 'Valorização', formato: 'valorizacao', rodadas: 2, restricoes: null, descricao: 'Duas rodadas.' })).json;
   assert.deepEqual([devolta.formato, devolta.rodadas, devolta.rodadas_de_grupos, devolta.restricoes, devolta.criado_por], ['valorizacao', 2, null, null, 'u2']);
+  // Copa criada sem dizer a duração da fase de grupos: três rodadas.
+  const copaPadrao = (await chamar('POST', '/torneios', { nome: 'Copa padrão', criado_por: 'u2', formato: 'copa', rodada_inicial: 1 })).json;
+  assert.equal(copaPadrao.rodadas_de_grupos, 3);
+  assert.equal((await chamar('DELETE', `/torneios/${copaPadrao.torneio_id}`)).status, 200);
   for (const ruim of [{ capa: 'https://exemplo.com/capa.png' }, { capa: 'data:text/html;base64,PGI+' }, { descricao: 'x'.repeat(2001) }]) {
     assert.equal((await chamar('POST', '/torneios', { nome: 'Ruim', criado_por: 'u2', formato: 'valorizacao', rodada_inicial: 1, ...ruim })).status, 400);
   }

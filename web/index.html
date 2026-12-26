@@ -269,7 +269,7 @@
     </label>
     <label id="torneio-linha-returno" class="oculto"><input type="checkbox" id="torneio-returno"> Turno e returno</label>
     <label id="torneio-linha-repescagem"><input type="checkbox" id="torneio-repescagem"> Repescagem para quem perde na primeira fase</label>
-    <label id="torneio-linha-grupos" class="oculto">Rodadas da fase de grupos<br><input id="torneio-grupos" type="number" min="1" max="10" value="1" class="campo-do-dialogo"></label>
+    <label id="torneio-linha-grupos" class="oculto">Rodadas da fase de grupos<br><input id="torneio-grupos" type="number" min="1" max="10" value="3" class="campo-do-dialogo"></label>
     <div id="torneio-linha-rodadas" class="oculto">
       <label>Quantas rodadas dura<br><input id="torneio-rodadas" type="number" min="1" max="60" value="1" class="campo-do-dialogo"></label>
       <label style="display:block;margin-top:6px"><input type="checkbox" id="torneio-temporada"> Até o fim da temporada</label>
@@ -817,7 +817,7 @@ async function novoTorneio(existente = null) {
   $('torneio-formato').value = existente?.formato ?? 'mata_mata';
   $('torneio-returno').checked = existente?.returno === true;
   $('torneio-repescagem').checked = existente?.repescagem === true;
-  $('torneio-grupos').value = existente?.rodadas_de_grupos ?? 1;
+  $('torneio-grupos').value = existente?.rodadas_de_grupos ?? 3;
   $('torneio-rodadas').value = existente?.rodadas ?? 1;
   $('torneio-temporada').checked = false;
   for (const [campo, id] of REGRAS_DO_TORNEIO) $(id).value = existente?.restricoes?.[campo] ?? '';
@@ -865,7 +865,7 @@ async function novoTorneio(existente = null) {
   const estrutura = {
     formato, rodada_inicial: Number($('torneio-rodada').value),
     ...(formato === 'valorizacao' ? { rodadas: Math.max(1, Number($('torneio-rodadas').value) || 1) } : {}),
-    ...(formato === 'copa' ? { rodadas_de_grupos: Math.max(1, Number($('torneio-grupos').value) || 1) } : {}),
+    ...(formato === 'copa' ? { rodadas_de_grupos: Math.max(1, Number($('torneio-grupos').value) || 3) } : {}),
     returno: formato === 'pontos_corridos' && $('torneio-returno').checked,
     repescagem: formato === 'mata_mata' && $('torneio-repescagem').checked,
   };
