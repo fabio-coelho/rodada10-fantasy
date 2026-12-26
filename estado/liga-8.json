@@ -3717,7 +3717,7 @@
    "ultimaPontuacao": 5,
    "rodadaAplicada": 16,
    "ultimoJogo": "reserva",
-   "provavel": false
+   "provavel": true
   },
   {
    "competicao": "liga-8:28083",
@@ -3796,7 +3796,7 @@
    "ultimaPontuacao": 9.2,
    "rodadaAplicada": 16,
    "ultimoJogo": "titular",
-   "provavel": true
+   "provavel": false
   },
   {
    "competicao": "liga-8:28083",
@@ -10222,8 +10222,8 @@
      "id": "19722043",
      "mandanteId": "15",
      "visitanteId": "71",
-     "golsMandante": null,
-     "golsVisitante": null,
+     "golsMandante": 0,
+     "golsVisitante": 0,
      "inicio": "2026-12-26T12:30:00.000Z",
      "estado": "NS",
      "encerrada": false,
