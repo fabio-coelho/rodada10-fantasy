@@ -778,6 +778,7 @@ async function desenharVitrine() {
     <div>${etiquetasDoTorneio(t)}</div>
     <div class="aviso" style="margin:0">${periodoDoTorneio(t)} · ${t.times.length} time${t.times.length === 1 ? '' : 's'} inscrito${t.times.length === 1 ? '' : 's'}${t.inscricoes_abertas ? ` · inscrição até o fechamento do mercado da rodada ${t.rodada_inicial}` : ''}</div>
     ${meus(t).length ? `<div style="font-size:13px">● ${meus(t).length === 1 ? 'Seu time inscrito' : 'Seus times inscritos'}: ${meus(t).map(texto).join(', ')}</div>` : ''}
+    ${t.inscricoes_abertas && estado.times.some((x) => !t.times.includes(x.time_id)) ? `<div style="margin-top:8px"><button class="principal" data-abrir-inscricao="${texto(t.torneio_id)}">Inscrever</button></div>` : ''}
   </div></div>`).join('')}</div>`;
 }
 
@@ -949,7 +950,7 @@ document.addEventListener('click', (evento) => {
   const d = evento.target.dataset;
   const e = estado.edicao;
   if (d.aba) return abrirAba(d.aba);
-  const cartao = evento.target.closest('.vitrine [data-torneio]');
+  const cartao = d.abrirInscricao ? null : evento.target.closest('.vitrine [data-torneio]');
   if (cartao) { estado.torneio = cartao.dataset.torneio; estado.rodadaDoTorneio = null; return desenharTorneios(); }
   if (d.vitrine) { estado.torneio = null; return desenharTorneios(); }
   if (d.editarTorneio) return api('GET', `/torneios/${encodeURIComponent(d.editarTorneio)}`).then(novoTorneio).catch((erro) => alert(`Não foi possível salvar o torneio: ${explicar(erro)}`));
@@ -964,7 +965,9 @@ document.addEventListener('click', (evento) => {
     const id = d.abrirInscricao ?? d.retirarDoTorneio;
     // Inscreve um time de cada vez; se um for recusado, os anteriores ficam inscritos e o aviso diz qual parou.
     const inscrever = async () => {
-      for (const timeId of await escolherTimesParaInscrever(estado.torneioAberto)) await api('POST', `/torneios/${encodeURIComponent(id)}/inscricoes`, { time_id: timeId });
+      // Busca o torneio na hora: vale para o botão da página e para o do cartão da vitrine.
+      const torneio = await api('GET', `/torneios/${encodeURIComponent(id)}?dono=${encodeURIComponent(dono)}`);
+      for (const timeId of await escolherTimesParaInscrever(torneio)) await api('POST', `/torneios/${encodeURIComponent(id)}/inscricoes`, { time_id: timeId });
     };
     const pedido = d.abrirInscricao ? inscrever()
       : api('DELETE', `/torneios/${encodeURIComponent(id)}/inscricoes/${encodeURIComponent(d.time)}`);
