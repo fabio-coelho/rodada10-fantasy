@@ -343,7 +343,6 @@
    "media": 6.95,
    "ultimaPontuacao": 5.5,
    "rodadaAplicada": 16,
-   "ultimoJogo": "titular",
    "provavel": false
   },
   {
@@ -948,8 +947,7 @@
    "media": 5.25,
    "ultimaPontuacao": 14.4,
    "rodadaAplicada": 16,
-   "ultimoJogo": "titular",
-   "provavel": true
+   "provavel": false
   },
   {
    "competicao": "liga-8:28083",
@@ -1292,8 +1290,8 @@
    "media": 5.79,
    "ultimaPontuacao": -0.3,
    "rodadaAplicada": 16,
-   "ultimoJogo": "reserva",
-   "provavel": false
+   "ultimoJogo": "titular",
+   "provavel": true
   },
   {
    "competicao": "liga-8:28083",
@@ -1308,7 +1306,6 @@
    "media": 5.66,
    "ultimaPontuacao": 1.5,
    "rodadaAplicada": 16,
-   "ultimoJogo": "titular",
    "provavel": false
   },
   {
@@ -2247,7 +2244,7 @@
    "media": 4.55,
    "ultimaPontuacao": 4.7,
    "rodadaAplicada": 16,
-   "ultimoJogo": "reserva",
+   "ultimoJogo": "titular",
    "provavel": true
   },
   {
@@ -3158,7 +3155,8 @@
    "media": 4.08,
    "ultimaPontuacao": 0,
    "rodadaAplicada": 16,
-   "provavel": false
+   "provavel": false,
+   "ultimoJogo": "reserva"
   },
   {
    "competicao": "liga-8:28083",
@@ -3540,7 +3538,6 @@
    "media": 3.69,
    "ultimaPontuacao": 1.9,
    "rodadaAplicada": 16,
-   "ultimoJogo": "titular",
    "provavel": false
   },
   {
@@ -3716,7 +3713,7 @@
    "media": 3.33,
    "ultimaPontuacao": 5,
    "rodadaAplicada": 16,
-   "ultimoJogo": "reserva",
+   "ultimoJogo": "titular",
    "provavel": true
   },
   {
@@ -3795,7 +3792,7 @@
    "media": 3.02,
    "ultimaPontuacao": 9.2,
    "rodadaAplicada": 16,
-   "ultimoJogo": "titular",
+   "ultimoJogo": "reserva",
    "provavel": false
   },
   {
@@ -3953,7 +3950,6 @@
    "media": 3.5,
    "ultimaPontuacao": 0.5,
    "rodadaAplicada": 16,
-   "ultimoJogo": "reserva",
    "provavel": false
   },
   {
@@ -6263,7 +6259,7 @@
    "media": 1.51,
    "ultimaPontuacao": 2,
    "rodadaAplicada": 16,
-   "ultimoJogo": "reserva",
+   "ultimoJogo": "titular",
    "provavel": true
   },
   {
@@ -6358,7 +6354,8 @@
    "media": 1.5,
    "ultimaPontuacao": 0.7,
    "rodadaAplicada": 16,
-   "provavel": false
+   "provavel": false,
+   "ultimoJogo": "reserva"
   },
   {
    "competicao": "liga-8:28083",
@@ -6598,7 +6595,7 @@
    "media": 1.5,
    "ultimaPontuacao": 3,
    "rodadaAplicada": 16,
-   "ultimoJogo": "reserva",
+   "ultimoJogo": "titular",
    "provavel": true
   },
   {
@@ -7648,7 +7645,8 @@
    "media": 0,
    "ultimaPontuacao": 0,
    "rodadaAplicada": 16,
-   "provavel": false
+   "provavel": false,
+   "ultimoJogo": "reserva"
   },
   {
    "competicao": "liga-8:28083",
@@ -9616,7 +9614,8 @@
    "media": 0,
    "ultimaPontuacao": 0,
    "rodadaAplicada": 16,
-   "provavel": false
+   "provavel": false,
+   "ultimoJogo": "reserva"
   },
   {
    "competicao": "liga-8:28083",
