@@ -562,7 +562,12 @@
    "ultimaPontuacao": -0.8,
    "rodadaAplicada": 16,
    "ultimoJogo": "titular",
-   "provavel": false
+   "provavel": false,
+   "status": {
+    "tipo": "lesionado",
+    "motivo": "Lesão no posterior da coxa",
+    "ate": null
+   }
   },
   {
    "competicao": "liga-8:28083",
