@@ -94,7 +94,7 @@ export interface LimitesDeEscalacao {
  */
 export const FORMATOS_DE_ESCUDO = ['classico', 'suico', 'circulo', 'pontudo', 'hexagono', 'losango', 'oval', 'ameias', 'quadrado'] as const;
 export const PADROES_DE_ESCUDO = ['liso', 'listras_verticais', 'listras_horizontais', 'faixa_diagonal', 'faixa_horizontal', 'metades', 'quartos', 'chevron', 'chefe', 'cruz'] as const;
-export const SIMBOLOS_DE_ESCUDO = ['nenhum', 'letra', 'estrela', 'bola', 'coroa', 'raio', 'diamante', 'anel', 'montanha', 'coracao', 'tres_estrelas'] as const;
+export const SIMBOLOS_DE_ESCUDO = ['nenhum', 'letra', 'estrela', 'bola', 'coroa', 'raio', 'diamante', 'anel', 'montanha', 'coracao', 'tres_estrelas', 'lobo', 'touro', 'aguia', 'peixe', 'ancora', 'chama'] as const;
 export interface EscudoDoTime {
   formato: (typeof FORMATOS_DE_ESCUDO)[number];
   padrao: (typeof PADROES_DE_ESCUDO)[number];

@@ -597,6 +597,12 @@ const SIMBOLOS_DE_ESCUDO = {
   anel: ['Anel', (c) => `<circle cx="50" cy="50" r="14" fill="none" stroke="${c}" stroke-width="7"/>`],
   montanha: ['Montanha', () => '<polygon points="26,68 43,38 52,52 60,43 76,68"/>'],
   coracao: ['Coração', () => '<path d="M50 72C28 56 28 34 41 34C47 34 50 39 50 43C50 39 53 34 59 34C72 34 72 56 50 72Z"/>'],
+  lobo: ['Lobo', (c, fundo) => `<polygon points="29,27 42,40 58,40 71,27 69,54 50,75 31,54"/><g stroke="none" fill="${fundo}"><polygon points="37,49 46,52 39,55"/><polygon points="63,49 54,52 61,55"/><polygon points="46,65 54,65 50,70"/></g>`],
+  touro: ['Touro', (c, fundo) => `<path d="M25 30C26 44 34 49 41 48L40 58L50 74L60 58L59 48C66 49 74 44 75 30C71 37 65 40 59 39L41 39C35 40 29 37 25 30Z"/><g stroke="none" fill="${fundo}"><circle cx="44" cy="50" r="2.2"/><circle cx="56" cy="50" r="2.2"/><ellipse cx="50" cy="64" rx="4.5" ry="2.4"/></g>`],
+  aguia: ['Águia', (c, fundo) => `<path d="M45 27H53L56 31L55 38L62 40L70 24L80 22L77 30L82 31L76 38L80 40L70 47L73 50L61 54L63 70L56 65L50 76L44 65L37 70L39 54L27 50L30 47L20 40L24 38L18 31L23 30L20 22L30 24L38 40L45 38L44 33L38 34Z"/><g stroke="none" fill="${fundo}"><circle cx="49" cy="31" r="1.7"/></g>`],
+  peixe: ['Peixe', (c, fundo) => `<path d="M24 50C34 33 56 33 66 48L79 37L76 50L79 63L66 52C56 67 34 67 24 50Z"/><g stroke="none" fill="${fundo}"><circle cx="37" cy="47" r="2.6"/><path d="M47 42C51 47 51 53 47 58L50 58C54 53 54 47 50 42Z"/></g>`],
+  ancora: ['Âncora', (c) => `<g fill="none" stroke="${c}" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round"><circle cx="50" cy="31" r="5"/><path d="M50 36V74M39 45H61M29 56C30 68 40 74 50 74C60 74 70 68 71 56"/><path d="M24 61L29 54L35 60M65 60L71 54L76 61"/></g>`],
+  chama: ['Chama', (c, fundo) => `<path d="M52 24C54 36 68 42 68 57C68 68 60 76 50 76C40 76 32 68 32 57C32 49 36 45 39 38C41 44 44 46 46 43C48 38 48 30 52 24Z"/><g stroke="none" fill="${fundo}"><path d="M50 52C55 58 57 61 57 65C57 69 54 72 50 72C46 72 43 69 43 65C43 61 46 58 50 52Z"/></g>`],
 };
 let escudosDesenhados = 0;
 // O escudo em SVG. Cores: fundo, detalhe e símbolo (que também faz o contorno).
